@@ -20,7 +20,7 @@ deny contains msg if {
 	not ing.from_port in web_ports
 
 	msg := sprintf(
-		"%s: %s.%s allows ingress from %s on port %v. Restrict the CIDR or terminate on 80/443 only.",
+		"[NET-1] %s: %s.%s allows ingress from %s on port %v. Restrict the CIDR or terminate on 80/443 only.",
 		[r.path, r.type, r.name, cidr, ing.from_port],
 	)
 }
@@ -34,7 +34,7 @@ deny contains msg if {
 	not r.body.from_port in web_ports
 
 	msg := sprintf(
-		"%s: %s.%s allows ingress from %s on port %v. Restrict the CIDR or terminate on 80/443 only.",
+		"[NET-2] %s: %s.%s allows ingress from %s on port %v. Restrict the CIDR or terminate on 80/443 only.",
 		[r.path, r.type, r.name, cidr, r.body.from_port],
 	)
 }
@@ -48,7 +48,7 @@ deny contains msg if {
 	not r.body.destination_port_range in {"80", "443"}
 
 	msg := sprintf(
-		"%s: %s.%s allows inbound traffic from %q on port %v.",
+		"[NET-3] %s: %s.%s allows inbound traffic from %q on port %v.",
 		[r.path, r.type, r.name, r.body.source_address_prefix, r.body.destination_port_range],
 	)
 }
@@ -68,7 +68,7 @@ warn contains msg if {
 	regex.match(`"Resource"\s*:\s*(\[\s*)?"\*"`, doc)
 
 	msg := sprintf(
-		"%s: %s.%s appears to grant Action:* on Resource:*. Scope it before merging.",
+		"[NET-4] %s: %s.%s appears to grant Action:* on Resource:*. Scope it before merging.",
 		[r.path, r.type, r.name],
 	)
 }
@@ -80,7 +80,7 @@ deny contains msg if {
 	r.type == "aws_iam_access_key"
 
 	msg := sprintf(
-		"%s: %s.%s creates a long-lived IAM access key. Use OIDC federation or an instance/pod role instead.",
+		"[NET-5] %s: %s.%s creates a long-lived IAM access key. Use OIDC federation or an instance/pod role instead.",
 		[r.path, r.type, r.name],
 	)
 }
@@ -107,7 +107,7 @@ deny contains msg if {
 	not gcp_web_only(a)
 
 	msg := sprintf(
-		"%s: %s.%s allows ingress from %s on %v. Restrict source_ranges or limit to 80/443.",
+		"[NET-6] %s: %s.%s allows ingress from %s on %v. Restrict source_ranges or limit to 80/443.",
 		[r.path, r.type, r.name, cidr, object.get(a, "ports", "all ports")],
 	)
 }
@@ -132,7 +132,7 @@ deny contains msg if {
 	cidr in public_cidrs
 
 	msg := sprintf(
-		"%s: %s.%s allows ingress from %s at the policy level, which every VPC beneath it inherits.",
+		"[NET-7] %s: %s.%s allows ingress from %s at the policy level, which every VPC beneath it inherits.",
 		[r.path, r.type, r.name, cidr],
 	)
 }
@@ -144,7 +144,7 @@ deny contains msg if {
 	r.type == "google_service_account_key"
 
 	msg := sprintf(
-		"%s: %s.%s creates a long-lived service account key. Use Workload Identity Federation or impersonation instead.",
+		"[NET-8] %s: %s.%s creates a long-lived service account key. Use Workload Identity Federation or impersonation instead.",
 		[r.path, r.type, r.name],
 	)
 }
@@ -157,7 +157,7 @@ deny contains msg if {
 	ni.access_config
 
 	msg := sprintf(
-		"%s: %s.%s attaches an access_config, which gives the VM an external IP. Use IAP for admin access and Cloud NAT for egress.",
+		"[NET-9] %s: %s.%s attaches an access_config, which gives the VM an external IP. Use IAP for admin access and Cloud NAT for egress.",
 		[r.path, r.type, r.name],
 	)
 }
@@ -171,7 +171,7 @@ deny contains msg if {
 	m in public_principals
 
 	msg := sprintf(
-		"%s: %s.%s grants %s on a bucket, which makes its objects public.",
+		"[NET-10] %s: %s.%s grants %s on a bucket, which makes its objects public.",
 		[r.path, r.type, r.name, m],
 	)
 }
@@ -194,7 +194,7 @@ deny contains msg if {
 	ipc.ipv4_enabled == true
 
 	msg := sprintf(
-		"%s: %s.%s enables a public IPv4 address. Use private IP (PSA or PSC) only.",
+		"[NET-11] %s: %s.%s enables a public IPv4 address. Use private IP (PSA or PSC) only.",
 		[r.path, r.type, r.name],
 	)
 }
@@ -212,7 +212,7 @@ warn contains msg if {
 	r.body.role in basic_roles
 
 	msg := sprintf(
-		"%s: %s.%s grants basic role %s. Use a predefined or custom role scoped to the job.",
+		"[NET-12] %s: %s.%s grants basic role %s. Use a predefined or custom role scoped to the job.",
 		[r.path, r.type, r.name, r.body.role],
 	)
 }

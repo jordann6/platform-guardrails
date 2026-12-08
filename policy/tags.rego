@@ -53,7 +53,7 @@ deny contains msg if {
 	count(missing) > 0
 
 	msg := sprintf(
-		"this repo declares module blocks, so resources created inside them can only be tagged by provider default_tags, and those are missing %v (found: %v). Add them to the provider default_tags block.",
+		"[TAG-1] this repo declares module blocks, so resources created inside them can only be tagged by provider default_tags, and those are missing %v (found: %v). Add them to the provider default_tags block.",
 		[sort(missing), sort(default_tag_keys)],
 	)
 }
@@ -71,7 +71,7 @@ deny contains msg if {
 	count(missing) > 0
 
 	msg := sprintf(
-		"%s: %s.%s is missing required tags %v",
+		"[TAG-2] %s: %s.%s is missing required tags %v",
 		[r.path, r.type, r.name, sort(missing)],
 	)
 }
@@ -127,7 +127,7 @@ deny contains msg if {
 	count(missing) > 0
 
 	msg := sprintf(
-		"this GCP repo declares module blocks, so resources inside them can only be labelled by provider default_labels, and those are missing %v (found: %v). Add them to the google provider default_labels.",
+		"[TAG-3] this GCP repo declares module blocks, so resources inside them can only be labelled by provider default_labels, and those are missing %v (found: %v). Add them to the google provider default_labels.",
 		[sort(missing), sort(default_label_keys)],
 	)
 }
@@ -154,11 +154,11 @@ gcp_missing_labels contains [r, missing] if {
 deny contains msg if {
 	gcp_labels_adopted
 	some [r, missing] in gcp_missing_labels
-	msg := sprintf("%s: %s.%s is missing required labels %v", [r.path, r.type, r.name, sort(missing)])
+	msg := sprintf("[TAG-4] %s: %s.%s is missing required labels %v", [r.path, r.type, r.name, sort(missing)])
 }
 
 warn contains msg if {
 	not gcp_labels_adopted
 	some [r, missing] in gcp_missing_labels
-	msg := sprintf("%s: %s.%s is missing required labels %v (advisory until the repo declares provider default_labels)", [r.path, r.type, r.name, sort(missing)])
+	msg := sprintf("[TAG-5] %s: %s.%s is missing required labels %v (advisory until the repo declares provider default_labels)", [r.path, r.type, r.name, sort(missing)])
 }
