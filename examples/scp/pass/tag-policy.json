@@ -1,0 +1,9 @@
+{
+  "tags": {
+    "CostCenter": {
+      "tag_key": {
+        "@@assign": "CostCenter"
+      }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# Caller-side allowlist for SCP-2, loaded with conftest --data. In a caller repo
+# this file lives in its policy_dir; tf-ci passes that directory as --data.
+scp_allowlist:
+  unconditional_deny_sids:
+    - DenyEverythingInSuspendedAccounts

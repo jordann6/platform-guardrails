@@ -47,6 +47,22 @@ Custom policy in `policy/`:
   No external IPs on GCP VMs, no public Cloud SQL IPv4, no `allUsers` bucket
   grants. Warnings on IAM policies that appear to grant `Action:*` on
   `Resource:*` and on GCP basic roles (owner/editor).
+- **org** (v1.12.0): AWS Organizations structure. ORG-4 denies any root, OU or
+  account that would carry more than 5 SCPs counting the AWS-managed
+  FullAWSAccess, which Terraform plans cleanly and AWS rejects at apply. Tag and
+  declarative policies are resolved by reference and do not count. ORG-5 warns on
+  an SCP no attachment uses. Repos with no `aws_organizations_policy` resources
+  get nothing from this file.
+- **scp** (v1.12.0, `package scp`): the SCP JSON documents themselves, which the
+  HCL view never sees because Terraform loads them with `file()`. SCP-1 denies any
+  statement that is not `Deny`. SCP-2 denies an unconditional `Deny` of `Action
+  "*"` on `Resource "*"` unless its Sid is allowlisted. Runs only when the caller
+  sets `scp_policy_glob`.
+
+Every finding starts with a rule ID (`[TAG-1]`, `[NET-5]`, `[ORG-4]`, `[SCP-2]`)
+so a log line maps to one rule. The self-test asserts each fail fixture produces
+its exact set of IDs, deny and warn separately, so a rule that goes silent fails
+by name instead of hiding behind the other rules that keep the build red.
 
 `deny` blocks the build. `warn` prints and passes, used where static analysis
 cannot actually prove the finding (a `jsonencode`d IAM document is an opaque
@@ -507,16 +523,48 @@ can publish an allowlisted deployment contract to SSM:
 Consumers should validate the document and compare a generation identifier against
 a tag on a live resource, so a contract from a previous environment is rejected.
 
+### SCP documents (v1.12.0)
+
+Set `scp_policy_glob` to check SCP JSON against the `scp` rules in the same
+policy job. Rendered templates (`.tftpl`) are not checked, since rendering them
+needs Terraform values.
+
+```yaml
+  static_accounts:
+    uses: jordann6/platform-guardrails/.github/workflows/tf-ci.yml@<commit-sha> # v1.12.0
+    with:
+      terraform_dir: accounts
+      guardrails_ref: <commit-sha>
+      scp_policy_glob: accounts/policies/*.json
+```
+
+A deliberate freeze (deny everything in a Suspended OU) is the one legitimate
+unconditional deny. Allowlist it by Sid in a YAML or JSON file in the caller's
+`policy_dir`, which the step loads with `--data`. The Sid is named rather than the
+file, so a reviewer sees exactly which statement was waved through.
+
+```yaml
+# policy/scp-allowlist.yaml
+scp_allowlist:
+  unconditional_deny_sids:
+    - DenyEverythingInSuspendedAccounts
+```
+
+Repo-specific SCP rules go in the same `policy_dir` under `package scp`. Rules in
+`package main` keep running against the HCL only.
+
 ## Local use
 
 ```bash
 make check   # every static gate, same as CI
 make guard   # plan and run the destroy guard against real state
 make test    # prove the policies still gate
+make policy-test  # Rego unit tests only (conftest verify)
 ```
 
-`make test` is the part that matters over time. It runs the suite against
-`examples/pass` (must come back clean) and `examples/fail` (must be blocked). A
+`make test` is the part that matters over time. It runs the suite against every
+fixture in `examples/` (pass fixtures must come back clean, fail fixtures must
+yield their exact rule IDs) and runs the Rego unit tests in `tests/policy`. A
 policy that quietly stops matching after a provider schema change is worse than
 no policy, because it still looks green.
 
