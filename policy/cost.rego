@@ -27,7 +27,7 @@ deny contains msg if {
 	not region in approved_regions
 
 	msg := sprintf(
-		"%s: provider %q uses region %q, which is outside the approved set %v. Cross-region data transfer and split reservations are the usual cost surprise here.",
+		"[COST-1] %s: provider %q uses region %q, which is outside the approved set %v. Cross-region data transfer and split reservations are the usual cost surprise here.",
 		[p.path, p.name, region, sort(approved_regions)],
 	)
 }
@@ -39,7 +39,7 @@ deny contains msg if {
 	not r.body.retention_in_days
 
 	msg := sprintf(
-		"%s: %s.%s does not set retention_in_days, so logs are retained (and billed) forever.",
+		"[COST-2] %s: %s.%s does not set retention_in_days, so logs are retained (and billed) forever.",
 		[r.path, r.type, r.name],
 	)
 }
@@ -55,7 +55,7 @@ warn contains msg if {
 	count(nat_gateways) > 1
 
 	msg := sprintf(
-		"%d aws_nat_gateway resources are declared. Each one is ~$32/month before data processing charges. Confirm per-AZ redundancy is actually required, or use a single NAT gateway or VPC endpoints.",
+		"[COST-3] %d aws_nat_gateway resources are declared. Each one is ~$32/month before data processing charges. Confirm per-AZ redundancy is actually required, or use a single NAT gateway or VPC endpoints.",
 		[count(nat_gateways)],
 	)
 }
@@ -74,7 +74,7 @@ warn contains msg if {
 	matches_any(itype, expensive_instance_patterns)
 
 	msg := sprintf(
-		"%s: %s.%s requests instance_type %q. Confirm the size is justified before merging.",
+		"[COST-4] %s: %s.%s requests instance_type %q. Confirm the size is justified before merging.",
 		[r.path, r.type, r.name, itype],
 	)
 }
@@ -96,7 +96,7 @@ warn contains msg if {
 	matches_any(mtype, gcp_expensive_machine_patterns)
 
 	msg := sprintf(
-		"%s: %s.%s requests machine_type %q. Confirm the size is justified before merging.",
+		"[COST-5] %s: %s.%s requests machine_type %q. Confirm the size is justified before merging.",
 		[r.path, r.type, r.name, mtype],
 	)
 }
@@ -111,7 +111,7 @@ warn contains msg if {
 	matches_any(mtype, gcp_expensive_machine_patterns)
 
 	msg := sprintf(
-		"%s: %s.%s requests machine_type %q for every node in the pool. Confirm the size is justified before merging.",
+		"[COST-6] %s: %s.%s requests machine_type %q for every node in the pool. Confirm the size is justified before merging.",
 		[r.path, r.type, r.name, mtype],
 	)
 }
@@ -125,7 +125,7 @@ warn contains msg if {
 	st.availability_type == "REGIONAL"
 
 	msg := sprintf(
-		"%s: %s.%s is REGIONAL (HA), which doubles compute cost. Confirm this is a prod instance or a timed failover demo.",
+		"[COST-7] %s: %s.%s is REGIONAL (HA), which doubles compute cost. Confirm this is a prod instance or a timed failover demo.",
 		[r.path, r.type, r.name],
 	)
 }

@@ -65,7 +65,7 @@ deny contains msg if {
 	not allocation_tag in default_tag_keys
 
 	msg := sprintf(
-		"this repo declares module blocks, so resources inside them can only be tagged by provider default_tags, and %q is not set there. Add it to the provider default_tags block.",
+		"[FIN-1] this repo declares module blocks, so resources inside them can only be tagged by provider default_tags, and %q is not set there. Add it to the provider default_tags block.",
 		[allocation_tag],
 	)
 }
@@ -83,7 +83,7 @@ deny contains msg if {
 	not allocation_tag in default_tag_keys
 
 	msg := sprintf(
-		"%s: %s.%s is missing the %q allocation tag, so its spend cannot be charged back. Set it on the resource or in provider default_tags.",
+		"[FIN-2] %s: %s.%s is missing the %q allocation tag, so its spend cannot be charged back. Set it on the resource or in provider default_tags.",
 		[r.path, r.type, r.name, allocation_tag],
 	)
 }
@@ -97,7 +97,7 @@ deny contains msg if {
 	is_placeholder(v)
 
 	msg := sprintf(
-		"%s: %s.%s sets %q to placeholder %q. A placeholder allocation tag is worse than none: it looks allocated and is not.",
+		"[FIN-3] %s: %s.%s sets %q to placeholder %q. A placeholder allocation tag is worse than none: it looks allocated and is not.",
 		[r.path, r.type, r.name, allocation_tag, v],
 	)
 }
@@ -107,7 +107,7 @@ deny contains msg if {
 	is_placeholder(v)
 
 	msg := sprintf(
-		"provider default_tags sets %q to placeholder %q, which stamps every resource with an unbillable cost centre.",
+		"[FIN-4] provider default_tags sets %q to placeholder %q, which stamps every resource with an unbillable cost centre.",
 		[allocation_tag, v],
 	)
 }
@@ -126,7 +126,7 @@ warn contains msg if {
 	not regex.match(cost_center_pattern, v)
 
 	msg := sprintf(
-		"%s: %s.%s sets %q to %q, which does not match the expected cost centre format %q. Mismatched codes split the allocation report.",
+		"[FIN-5] %s: %s.%s sets %q to %q, which does not match the expected cost centre format %q. Mismatched codes split the allocation report.",
 		[r.path, r.type, r.name, allocation_tag, v, cost_center_pattern],
 	)
 }
@@ -152,7 +152,7 @@ deny contains msg if {
 	not allocation_label in default_label_keys
 
 	msg := sprintf(
-		"this GCP repo declares module blocks, so resources inside them can only be labelled by provider default_labels, and %q is not set there. Add it to the google provider default_labels.",
+		"[FIN-6] this GCP repo declares module blocks, so resources inside them can only be labelled by provider default_labels, and %q is not set there. Add it to the google provider default_labels.",
 		[allocation_label],
 	)
 }
@@ -173,7 +173,7 @@ deny contains msg if {
 	gcp_labels_adopted
 	some r in gcp_unallocated
 	msg := sprintf(
-		"%s: %s.%s is missing the %q allocation label, so its spend cannot be charged back. Set it on the resource or in provider default_labels.",
+		"[FIN-7] %s: %s.%s is missing the %q allocation label, so its spend cannot be charged back. Set it on the resource or in provider default_labels.",
 		[r.path, r.type, r.name, allocation_label],
 	)
 }
@@ -182,7 +182,7 @@ warn contains msg if {
 	not gcp_labels_adopted
 	some r in gcp_unallocated
 	msg := sprintf(
-		"%s: %s.%s is missing the %q allocation label (advisory until the repo declares provider default_labels).",
+		"[FIN-8] %s: %s.%s is missing the %q allocation label (advisory until the repo declares provider default_labels).",
 		[r.path, r.type, r.name, allocation_label],
 	)
 }
@@ -192,7 +192,7 @@ deny contains msg if {
 	is_placeholder(v)
 
 	msg := sprintf(
-		"provider default_labels sets %q to placeholder %q, which stamps every resource with an unbillable cost centre.",
+		"[FIN-9] provider default_labels sets %q to placeholder %q, which stamps every resource with an unbillable cost centre.",
 		[allocation_label, v],
 	)
 }
@@ -208,7 +208,7 @@ warn contains msg if {
 	r.body.type == "gp2"
 
 	msg := sprintf(
-		"%s: %s.%s uses gp2. gp3 is ~20%% cheaper for equal or better baseline performance; there is no price reason to choose gp2.",
+		"[FIN-10] %s: %s.%s uses gp2. gp3 is ~20%% cheaper for equal or better baseline performance; there is no price reason to choose gp2.",
 		[r.path, r.type, r.name],
 	)
 }

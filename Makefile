@@ -29,25 +29,9 @@ scan: ## Checkov + secret scan
 	gitleaks detect --no-banner
 
 .PHONY: test
-test: ## Prove the policies still gate: pass fixture clean, fail fixture blocked
-	@echo "--> pass fixture (expect 0 failures)"
-	@conftest test --parser hcl2 --combine --policy policy examples/pass/main.tf
-	@echo "--> fail fixture (expect failures)"
-	@if conftest test --parser hcl2 --combine --policy policy examples/fail/main.tf; then \
-		echo "FAIL: the non-compliant fixture passed. The policies are not gating."; \
-		exit 1; \
-	else \
-		echo "OK: non-compliant fixture was blocked as expected."; \
-	fi
-	@echo "--> GCP pass fixture (expect 0 failures)"
-	@conftest test --parser hcl2 --combine --policy policy examples/pass-gcp/main.tf
-	@echo "--> GCP fail fixture (expect failures)"
-	@if conftest test --parser hcl2 --combine --policy policy examples/fail-gcp/main.tf; then \
-		echo "FAIL: the non-compliant GCP fixture passed. The GCP rules are not gating."; \
-		exit 1; \
-	else \
-		echo "OK: non-compliant GCP fixture was blocked as expected."; \
-	fi
+test: ## Prove the policies still gate: fixtures yield exact rule IDs, unit tests pass
+	@echo "--> policy fixtures (exact rule IDs) and Rego unit tests"
+	@scripts/tests/policy-fixtures.test.sh
 	@echo "--> destroy guard"
 	@scripts/destroy-guard.sh examples/plans/safe-plan.json
 	@if scripts/destroy-guard.sh examples/plans/destructive-plan.json; then \
@@ -64,6 +48,10 @@ test: ## Prove the policies still gate: pass fixture clean, fail fixture blocked
 	else \
 		echo "OK: hourly guard flagged the standing resources."; \
 	fi
+
+.PHONY: policy-test
+policy-test: ## Rego unit tests for the policy suite
+	conftest verify --policy policy --policy tests/policy
 
 .PHONY: guard
 guard: ## Plan and run the destroy guard against the real plan

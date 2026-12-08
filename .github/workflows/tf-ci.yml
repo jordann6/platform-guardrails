@@ -39,6 +39,15 @@ on:
         description: Skip the conftest job (use while a repo is being adopted).
         type: boolean
         default: false
+      scp_policy_glob:
+        description: >-
+          Glob (relative to the repo root, globstar on) of SCP JSON documents to check
+          against the SCP rules (SCP-1 Deny-only, SCP-2 no unconditional Action/Resource
+          "*" deny). Terraform loads SCP bodies with file(), so the HCL view never sees
+          them. Empty skips the step. Example: accounts/policies/*.json. Templates
+          (.tftpl) are not rendered and are not checked.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -166,3 +175,26 @@ jobs:
           # --combine is required: rules like "provider default_tags satisfy the
           # tag requirement" span files, and per-file evaluation cannot see that.
           conftest test --parser hcl2 --combine "${policy_args[@]}" "${files[@]}"
+      - name: Test SCP documents against policy
+        if: ${{ inputs.scp_policy_glob != '' }}
+        env:
+          SCP_GLOB: ${{ inputs.scp_policy_glob }}
+          POLICY_DIR: ${{ inputs.policy_dir }}
+        run: |
+          shopt -s nullglob globstar
+          policy_args=(--policy .guardrails-src/policy)
+          # The caller's policy_dir supplies extra `package scp` rules and, as
+          # --data, the SCP-2 allowlist (scp_allowlist.unconditional_deny_sids).
+          if [ -d "$POLICY_DIR" ]; then
+            policy_args+=(--policy "$POLICY_DIR" --data "$POLICY_DIR")
+          fi
+          # Unquoted on purpose: the glob is the caller's input and must expand.
+          # shellcheck disable=SC2206
+          files=($SCP_GLOB)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::scp_policy_glob '$SCP_GLOB' matched no files."; exit 1
+          fi
+          # Per file, not --combine: each SCP is an independent document. The
+          # scp namespace keeps the HCL rules off this JSON and these rules off
+          # the HCL.
+          conftest test --parser json --namespace scp "${policy_args[@]}" "${files[@]}"
