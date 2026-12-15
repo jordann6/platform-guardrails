@@ -11,9 +11,18 @@ public_cidrs := {"0.0.0.0/0", "::/0"}
 # the whole internet is a finding.
 web_ports := {80, 443}
 
+# Narrow exception: the cloud-security-lab ships one deliberately open security
+# group as a threat surface. It passes NET-1 only when the group itself is tagged
+# lz-lab = "true". Every other open group still fails.
+lab_tagged(r) if {
+	some tags in blocks_of(r.body.tags)
+	tags["lz-lab"] == "true"
+}
+
 deny contains msg if {
 	some r in resources
 	r.type == "aws_security_group"
+	not lab_tagged(r)
 	some ing in blocks_of(r.body.ingress)
 	some cidr in ing.cidr_blocks
 	cidr in public_cidrs
