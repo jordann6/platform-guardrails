@@ -75,9 +75,24 @@ warn contains msg if {
 
 # Long-lived static credentials in Terraform means a secret in state and,
 # eventually, a secret in a screenshot. CI should federate with OIDC instead.
+# Narrow exception: the cloud-security-lab plants an access key on a decoy user on
+# purpose, so the detections have something to catch. The key is exempt only when
+# its user is an aws_iam_user declared in the same scan and tagged lz-lab = "true".
+# Access keys cannot be tagged, so the tag on the referenced user is the marker.
+# Anything else still fails NET-5.
+lab_decoy_key(r) if {
+	r.type == "aws_iam_access_key"
+	some u in resources
+	u.type == "aws_iam_user"
+	r.body.user == sprintf("${aws_iam_user.%s.name}", [u.name])
+	some tags in blocks_of(u.body.tags)
+	tags["lz-lab"] == "true"
+}
+
 deny contains msg if {
 	some r in resources
 	r.type == "aws_iam_access_key"
+	not lab_decoy_key(r)
 
 	msg := sprintf(
 		"[NET-5] %s: %s.%s creates a long-lived IAM access key. Use OIDC federation or an instance/pod role instead.",

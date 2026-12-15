@@ -44,6 +44,8 @@ Custom policy in `policy/`:
 - **network**: no `0.0.0.0/0` ingress outside 80/443 on security groups, NSGs,
   GCP VPC firewall rules, or GCP hierarchical/network firewall policy rules. No
   long-lived credentials (`aws_iam_access_key`, `google_service_account_key`).
+  One narrow exception: an `aws_iam_access_key` whose user is an `aws_iam_user` in the
+  same scan tagged `lz-lab = "true"` (the cloud-security-lab decoy) passes NET-5.
   No external IPs on GCP VMs, no public Cloud SQL IPv4, no `allUsers` bucket
   grants. Warnings on IAM policies that appear to grant `Action:*` on
   `Resource:*` and on GCP basic roles (owner/editor).
