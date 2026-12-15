@@ -36,3 +36,25 @@ test_key_with_no_user_resource_denied if {
 	inp := file({"resource": key("someone")})
 	"NET-5" in ids(data.main.deny) with input as inp
 }
+
+sg(tags) := {"aws_security_group": {"s": {"name": "open", "tags": tags, "ingress": {"from_port": 0, "to_port": 0, "protocol": "-1", "cidr_blocks": ["0.0.0.0/0"]}}}}
+
+test_open_sg_without_lab_tag_denied if {
+	inp := file({"resource": sg({"Name": "x"})})
+	"NET-1" in ids(data.main.deny) with input as inp
+}
+
+test_open_sg_tagged_lab_is_exempt if {
+	inp := file({"resource": sg({"lz-lab": "true"})})
+	not "NET-1" in ids(data.main.deny) with input as inp
+}
+
+test_open_sg_lab_tag_false_denied if {
+	inp := file({"resource": sg({"lz-lab": "false"})})
+	"NET-1" in ids(data.main.deny) with input as inp
+}
+
+test_sg_with_no_tags_denied if {
+	inp := file({"resource": {"aws_security_group": {"s": {"name": "open", "ingress": {"from_port": 22, "cidr_blocks": ["0.0.0.0/0"]}}}}})
+	"NET-1" in ids(data.main.deny) with input as inp
+}
