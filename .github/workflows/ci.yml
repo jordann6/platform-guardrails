@@ -80,10 +80,21 @@ jobs:
       - name: Install gitleaks
         run: |
           VERSION=8.24.3
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin gitleaks
+          SHA256=9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C /usr/local/bin gitleaks
       - name: Scan full history
-        run: gitleaks detect --source . --redact --no-banner --exit-code 1
+        # On a leak, name the rule and place but never the secret.
+        run: |
+          report="$RUNNER_TEMP/gitleaks.json"
+          code=0
+          gitleaks detect --source . --redact --no-banner --exit-code 1 \
+            --report-format json --report-path "$report" || code=$?
+          if [ "$code" -ne 0 ] && [ -s "$report" ]; then
+            jq -r '.[] | "::error::\(.RuleID) at \(.File):\(.StartLine) in commit \(.Commit)"' "$report"
+          fi
+          exit "$code"
 
   terraform:
     name: Terraform validate
@@ -134,16 +145,26 @@ jobs:
         continue-on-error: true
 
       # Still runs when Checkov blocks, so one run reports both scanners.
+      # The binary instead of trivy-action, so self-test.yml can run this exact step.
+      - name: Install Trivy
+        if: ${{ !cancelled() && steps.checkov.outcome != 'skipped' }}
+        run: |
+          VERSION=0.70.0
+          SHA256=8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
+          curl -sSfL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/trivy.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/trivy.tgz" -C /usr/local/bin trivy
       - name: Trivy IaC scan
         if: ${{ !cancelled() && steps.checkov.outcome != 'skipped' }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: config
-          scan-ref: .
-          format: sarif
-          output: trivy-iac.sarif
-          exit-code: ${{ inputs.enforce_iac && '1' || '0' }}
-          severity: CRITICAL,HIGH,MEDIUM
+        env:
+          ENFORCE: ${{ inputs.enforce_iac }}
+        run: |
+          code=0
+          if [ "$ENFORCE" = "true" ]; then
+            code=1
+          fi
+          trivy config --severity CRITICAL,HIGH,MEDIUM --exit-code "$code" \
+            --format sarif --output trivy-iac.sarif .
 
       - name: Upload Trivy SARIF
         if: always()
