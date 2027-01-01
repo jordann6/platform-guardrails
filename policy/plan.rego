@@ -200,7 +200,9 @@ not_ingress(rc) if {
 
 not_ingress(rc) if {
 	some field in ["direction", "access", "action"]
-	lower(after(rc, field)) in {"egress", "outbound", "deny"}
+	value := after(rc, field)
+	is_string(value)
+	lower(value) in {"egress", "outbound", "deny"}
 }
 
 unknown_source contains rc.address if {
