@@ -27,10 +27,23 @@ default_tag_keys contains key if {
 	some key, _ in dt.tags
 }
 
-resource_tag_keys(body) := keys if {
-	is_object(body.tags)
-	keys := {k | some k, _ in body.tags}
+resource_tag_keys(r) := keys if {
+	is_object(r.body.tags)
+	keys := known_tag_keys(r.type, {k | some k, _ in r.body.tags})
 } else := set()
+
+# Azure tag names are not case-sensitive, and Azure repos often write them in snake
+# case. So on azurerm types a required name also matches with different case, or with "_"
+# or "-" in it: managed_by counts as ManagedBy. Everywhere else the name must be exact.
+# Returns the keys as written, plus the required name each one stands for.
+known_tag_keys(type, keys) := keys | {name |
+	startswith(type, "azurerm_")
+	some name in required_tags | {allocation_tag}
+	some key in keys
+	plain_tag_name(key) == plain_tag_name(name)
+}
+
+plain_tag_name(key) := lower(replace(replace(key, "_", ""), "-", ""))
 
 uses_modules if {
 	some file in input
@@ -43,7 +56,7 @@ uses_modules if {
 # default_tags, so once a repo uses modules those defaults have to be complete
 # on their own.
 #
-# Tag keys are compared case-sensitively on purpose. AWS treats "Owner" and
+# AWS tag keys are compared case-sensitively on purpose. AWS treats "Owner" and
 # "owner" as different keys, and mixed casing silently splits cost allocation
 # reports into groups that do not add up.
 deny contains msg if {
@@ -68,7 +81,7 @@ deny contains msg if {
 	tags := object.get(r.body, "tags", null)
 	not unresolved(tags)
 
-	missing := required_tags - (resource_tag_keys(r.body) | default_tag_keys)
+	missing := required_tags - (resource_tag_keys(r) | default_tag_keys)
 	count(missing) > 0
 
 	msg := sprintf(

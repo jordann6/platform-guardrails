@@ -37,7 +37,9 @@ Custom policy in `policy/`:
   GCP repo declares `default_labels`, and advisory before that, so adoption is a
   ratchet rather than a flag day. An Azure-only repo is checked
   on each resource and warned about module calls that pass no `tags`, because
-  azurerm has no `default_tags`.
+  azurerm has no `default_tags`. On `azurerm_*` resources a tag name
+  matches in any case and with or without `_` or `-`, so `managed_by` counts as
+  `ManagedBy`. AWS names must be exact.
 - **finops**: `CostCenter` (AWS/Azure) or the `cost_center` label (GCP) present,
   not a placeholder, and in the `cc-NNNN` format.
 - **cost**: approved regions only (AWS, Azure, and GCP US regions),

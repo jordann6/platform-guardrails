@@ -278,7 +278,8 @@ deny contains msg if {
 	not unknown(rc, spec.field) == true
 
 	# A key whose value is unknown is still a key that will be set.
-	missing := spec.required - (keys_of(after(rc, spec.field)) | keys_of(unknown(rc, spec.field)))
+	keys := keys_of(after(rc, spec.field)) | keys_of(unknown(rc, spec.field))
+	missing := spec.required - data.main.known_tag_keys(rc.type, keys)
 	count(missing) > 0
 	msg := sprintf("[PLAN-3] %s would be created or updated without required tags or labels %v", [rc.address, sort(missing)])
 }
