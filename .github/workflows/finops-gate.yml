@@ -68,8 +68,10 @@ jobs:
       - name: Install conftest
         run: |
           VERSION=0.56.0
-          curl -sSL "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin conftest
+          SHA256=620f41640d63bbde1646a108ce2816ba54c980466ceebb7e754dda2d508e8cd5
+          curl -sSfL -o "$RUNNER_TEMP/conftest.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/conftest.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/conftest.tgz" -C /usr/local/bin conftest
 
       - name: Test Terraform against FinOps policy
         run: |

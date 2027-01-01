@@ -23,8 +23,10 @@ jobs:
       - name: Install conftest
         run: |
           VERSION=0.56.0
-          curl -sSL "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin conftest
+          SHA256=620f41640d63bbde1646a108ce2816ba54c980466ceebb7e754dda2d508e8cd5
+          curl -sSfL -o "$RUNNER_TEMP/conftest.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/conftest.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/conftest.tgz" -C /usr/local/bin conftest
 
       # Every fixture must yield the exact set of rule IDs it is built to
       # trigger, deny and warn separately, and the Rego unit tests must pass.
@@ -69,6 +71,17 @@ jobs:
             exit 1
           fi
           echo "Hourly guard flagged the standing resources as expected."
+
+  # A scanner gate that cannot fail is decoration. This takes the scan and install
+  # steps out of tf-ci.yml and ci.yml and runs them as written: known-bad code must be
+  # blocked by rule ID, clean code must pass, and a crash or a wrong checksum must fail.
+  scanners:
+    name: Scanner gates can fail
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: pip install --quiet pyyaml==6.0.3
+      - run: python3 scripts/tests/scanner-gates.test.py --install
 
   shell:
     name: Shellcheck
@@ -136,7 +149,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode]
+    needs: [policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

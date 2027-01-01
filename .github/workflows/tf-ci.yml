@@ -73,12 +73,23 @@ jobs:
       - name: Install gitleaks
         run: |
           VERSION=8.24.3
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin gitleaks
+          SHA256=9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C /usr/local/bin gitleaks
           gitleaks version
 
       - name: Scan full history
-        run: gitleaks detect --source . --redact --no-banner --exit-code 1
+        # On a leak, name the rule and place but never the secret.
+        run: |
+          report="$RUNNER_TEMP/gitleaks.json"
+          code=0
+          gitleaks detect --source . --redact --no-banner --exit-code 1 \
+            --report-format json --report-path "$report" || code=$?
+          if [ "$code" -ne 0 ] && [ -s "$report" ]; then
+            jq -r '.[] | "::error::\(.RuleID) at \(.File):\(.StartLine) in commit \(.Commit)"' "$report"
+          fi
+          exit "$code"
 
   terraform:
     name: Format + validate
@@ -120,12 +131,15 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Run Checkov
+        env:
+          TERRAFORM_DIR: ${{ inputs.terraform_dir }}
+          BASELINE: ${{ inputs.checkov_baseline }}
         run: |
           # Pinned: an unpinned scanner changes what the gate enforces without a commit here.
           pip install --quiet checkov==3.4.3
-          args=(--directory "${{ inputs.terraform_dir }}" --framework terraform --quiet --compact)
-          if [ -n "${{ inputs.checkov_baseline }}" ]; then
-            args+=(--baseline "${{ inputs.checkov_baseline }}")
+          args=(--directory "$TERRAFORM_DIR" --framework terraform --quiet --compact)
+          if [ -n "$BASELINE" ]; then
+            args+=(--baseline "$BASELINE")
           fi
           checkov "${args[@]}"
 
@@ -134,16 +148,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Must carry the leading v. The unprefixed tags this action once published
-      # have been removed upstream, so `@0.28.0` fails at Set up job with
-      # "unable to find version", before any step runs.
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: config
-          scan-ref: ${{ inputs.terraform_dir }}
-          severity: ${{ inputs.trivy_severity }}
-          exit-code: "1"
-          format: table
+      # The binary instead of trivy-action, so self-test.yml can run this exact step.
+      - name: Install Trivy
+        run: |
+          VERSION=0.70.0
+          SHA256=8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
+          curl -sSfL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/trivy.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/trivy.tgz" -C /usr/local/bin trivy
+      - name: Trivy config scan
+        env:
+          TERRAFORM_DIR: ${{ inputs.terraform_dir }}
+          SEVERITY: ${{ inputs.trivy_severity }}
+        run: trivy config --severity "$SEVERITY" --exit-code 1 "$TERRAFORM_DIR"
 
   policy:
     name: Org policy (conftest)
@@ -160,8 +177,10 @@ jobs:
       - name: Install conftest
         run: |
           VERSION=0.56.0
-          curl -sSL "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin conftest
+          SHA256=620f41640d63bbde1646a108ce2816ba54c980466ceebb7e754dda2d508e8cd5
+          curl -sSfL -o "$RUNNER_TEMP/conftest.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/conftest.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/conftest.tgz" -C /usr/local/bin conftest
       - name: Test Terraform against policy
         run: |
           policy_args=(--policy .guardrails-src/policy)
