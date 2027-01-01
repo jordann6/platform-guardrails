@@ -45,7 +45,11 @@ Custom policy in `policy/`:
   gateways, oversized instances and GCP machine types, and REGIONAL (HA) Cloud
   SQL outside prod.
 - **network**: no `0.0.0.0/0` ingress outside 80/443 on security groups, NSGs,
-  GCP VPC firewall rules, or GCP hierarchical/network firewall policy rules. No
+  GCP VPC firewall rules, or GCP hierarchical/network firewall policy rules. NSG rules
+  are read both standalone (NET-3) and inline in the group (NET-13). Azure storage
+  accounts must turn off public blobs (NET-14) and keep TLS 1.2 or later (NET-15), and
+  Key Vaults need purge protection (NET-16). An omitted argument is judged by the azurerm
+  default. Public network access on either is a warning (NET-17). No
   long-lived credentials (`aws_iam_access_key`, `google_service_account_key`).
   One narrow exception: an `aws_iam_access_key` whose user is an `aws_iam_user` in the
   same scan tagged `lz-lab = "true"` (the cloud-security-lab decoy) passes NET-5, and a
