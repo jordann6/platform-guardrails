@@ -1,0 +1,220 @@
+name: Explain findings (advisory)
+
+# Reusable and off by default: a repo opts in by calling it from a pull_request
+# workflow. It explains scanner findings in one pull request comment and suggests
+# patches. It never blocks a merge, so leave it out of the caller's `gate` job.
+#
+# Four jobs, so that no job holds two powers:
+#   collect   reads the pull request code            no credentials
+#   explain   calls one Claude model on Bedrock      AWS role, never sees the checkout
+#   verify    rescans each patch on a scratch copy   no credentials
+#   comment   writes the comment                     pull-requests: write, no AWS
+#
+# The caller grants contents: read, id-token: write and pull-requests: write. Each job
+# below takes only its own part. Fork pull requests are skipped.
+
+on:
+  workflow_call:
+    inputs:
+      guardrails_ref:
+        description: platform-guardrails commit to run. Pass the SHA the caller pins in `uses:`.
+        type: string
+        required: true
+      aws_role_arn:
+        description: >-
+          Role assumed through GitHub OIDC by the explain job. It needs
+          bedrock:InvokeModelWithResponseStream on one model and nothing else. See
+          examples/ai-explain/role.
+        type: string
+        required: true
+      aws_region:
+        type: string
+        default: us-east-2
+      bedrock_model_id:
+        description: Claude model or inference profile on Amazon Bedrock. The role must allow it.
+        type: string
+        default: us.anthropic.claude-opus-5-6
+      input_price:
+        description: US dollars per million input tokens, for the cost line in the job summary.
+        type: string
+        default: "4"
+      output_price:
+        description: US dollars per million output tokens, for the cost line in the job summary.
+        type: string
+        default: "20"
+      max_findings:
+        description: Most findings to explain in one run. Capped at 25.
+        type: number
+        default: 10
+      terraform_dir:
+        type: string
+        default: terraform
+      checkov_baseline:
+        description: Same value as the tf-ci call, so both see the same findings.
+        type: string
+        default: ""
+      trivy_severity:
+        type: string
+        default: CRITICAL,HIGH
+      policy_dir:
+        type: string
+        default: policy
+      skip_policy:
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ai-explain-${{ github.repository }}-${{ github.event.pull_request.number }}-${{ inputs.terraform_dir }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_DIR: ${{ inputs.terraform_dir }}
+  CHECKOV_BASELINE: ${{ inputs.checkov_baseline }}
+  TRIVY_SEVERITY: ${{ inputs.trivy_severity }}
+  POLICY_DIRS: .guardrails-src/policy:${{ inputs.policy_dir }}
+  SKIP_POLICY: ${{ inputs.skip_policy }}
+
+jobs:
+  collect:
+    name: Collect findings
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      count: ${{ steps.collect.outputs.count }}
+      slug: ${{ steps.collect.outputs.slug }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          path: .guardrails-src
+          persist-credentials: false
+      - name: Install scanners
+        run: .guardrails-src/scripts/ai_explain/install-scanners.sh
+      - name: Collect findings
+        id: collect
+        env:
+          MAX_FINDINGS: ${{ inputs.max_findings }}
+        run: |
+          python3 .guardrails-src/scripts/ai_explain/collect.py "$RUNNER_TEMP/findings.json"
+          echo "count=$(jq '.findings | length' "$RUNNER_TEMP/findings.json")" >> "$GITHUB_OUTPUT"
+          # Keeps the artifacts of two calls in one run (one per root) apart.
+          echo "slug=$(printf '%s' "$TERRAFORM_DIR" | tr -c 'A-Za-z0-9_-' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-explain-findings.${{ steps.collect.outputs.slug }}
+          path: ${{ runner.temp }}/findings.json
+          retention-days: 1
+
+  explain:
+    name: Explain
+    needs: collect
+    if: needs.collect.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Only the reviewed scripts. The pull request's code is never in this job.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ai-explain-findings.${{ needs.collect.outputs.slug }}
+          path: ${{ runner.temp }}
+      - name: Install the Anthropic SDK
+        run: python3 -m pip install --quiet 'anthropic[bedrock]==2.25.0'
+      - name: Configure AWS credentials (OIDC, one model only)
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ inputs.aws_role_arn }}
+          aws-region: ${{ inputs.aws_region }}
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+      - name: Explain findings
+        env:
+          AWS_REGION: ${{ inputs.aws_region }}
+          BEDROCK_MODEL_ID: ${{ inputs.bedrock_model_id }}
+          INPUT_PRICE: ${{ inputs.input_price }}
+          OUTPUT_PRICE: ${{ inputs.output_price }}
+        run: python3 scripts/ai_explain/explain.py "$RUNNER_TEMP/findings.json" "$RUNNER_TEMP/explanations.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-explain-explanations.${{ needs.collect.outputs.slug }}
+          path: ${{ runner.temp }}/explanations.json
+          retention-days: 1
+
+  verify:
+    name: Rescan patches
+    needs: [collect, explain]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          path: .guardrails-src
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ai-explain-*.${{ needs.collect.outputs.slug }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Install scanners
+        run: .guardrails-src/scripts/ai_explain/install-scanners.sh
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.11.3
+          terraform_wrapper: false
+      - name: Rescan patches
+        run: python3 .guardrails-src/scripts/ai_explain/verify.py "$RUNNER_TEMP/findings.json" "$RUNNER_TEMP/explanations.json" "$RUNNER_TEMP/verified.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-explain-verified.${{ needs.collect.outputs.slug }}
+          path: ${{ runner.temp }}/verified.json
+          retention-days: 1
+
+  # Runs when explain or verify failed too, and then shows the plain findings table.
+  comment:
+    name: Comment
+    needs: [collect, explain, verify]
+    if: ${{ !cancelled() && needs.collect.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ai-explain-*.${{ needs.collect.outputs.slug }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Create or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 scripts/ai_explain/comment.py "$RUNNER_TEMP/findings.json" "$RUNNER_TEMP/verified.json"
