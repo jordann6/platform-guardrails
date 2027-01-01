@@ -60,6 +60,12 @@ expect "GCP pass fixture is clean" "" -- "${hcl[@]}" examples/pass-gcp/main.tf
 expect "GCP fail fixture" \
 	"deny FIN-9 deny NET-10 deny NET-11 deny NET-6 deny NET-7 deny NET-8 deny NET-9 deny TAG-3 deny TAG-4 warn COST-5 warn COST-7 warn NET-12" \
 	-- "${hcl[@]}" examples/fail-gcp/main.tf
+expect "Azure pass fixture is clean" "" -- "${hcl[@]}" examples/pass-azure/main.tf
+expect "Azure fail fixture" "deny FIN-2 deny NET-3 deny TAG-2 warn TAG-6" -- "${hcl[@]}" examples/fail-azure/main.tf
+# An AWS provider beside azurerm keeps the default_tags requirement.
+expect "mixed Azure and AWS repo still needs default_tags" \
+	"deny COST-1 deny COST-2 deny FIN-1 deny FIN-2 deny FIN-3 deny NET-1 deny NET-3 deny NET-5 deny TAG-1 deny TAG-2 warn COST-3 warn COST-4 warn FIN-10 warn FIN-5 warn NET-4" \
+	-- "${hcl[@]}" examples/fail/main.tf examples/fail-azure/main.tf
 expect "org pass fixture is clean (at the 5-SCP limit)" "" -- "${hcl[@]}" examples/pass-org/main.tf
 expect "org fail fixture" "deny ORG-4 warn ORG-5" -- "${hcl[@]}" examples/fail-org/main.tf
 

@@ -34,7 +34,9 @@ Custom policy in `policy/`:
   the same intent uses lowercase labels (`project`, `owner`, `managed-by`) and
   provider `default_labels`. Resource-level label findings are enforced once a
   GCP repo declares `default_labels`, and advisory before that, so adoption is a
-  ratchet rather than a flag day.
+  ratchet rather than a flag day. An Azure-only repo is checked
+  on each resource and warned about module calls that pass no `tags`, because
+  azurerm has no `default_tags`.
 - **finops**: `CostCenter` (AWS/Azure) or the `cost_center` label (GCP) present,
   not a placeholder, and in the `cc-NNNN` format.
 - **cost**: approved regions only (AWS, Azure, and GCP US regions),

@@ -49,6 +49,7 @@ uses_modules if {
 deny contains msg if {
 	uses_modules
 	not gcp_only
+	not azure_only
 	missing := required_tags - default_tag_keys
 	count(missing) > 0
 
@@ -73,6 +74,40 @@ deny contains msg if {
 	msg := sprintf(
 		"[TAG-2] %s: %s.%s is missing required tags %v",
 		[r.path, r.type, r.name, sort(missing)],
+	)
+}
+
+# --- Azure modules -------------------------------------------------------------
+#
+# The azurerm provider has no default_tags, so TAG-1 and FIN-1 ask an Azure repo for
+# something it cannot declare. Tags reach the inside of an Azure module only when the
+# call passes them, so that is what is checked instead. Resources in the repo's own
+# modules are also scanned directly by TAG-2 and FIN-2.
+#
+# A repo is Azure-only when it declares an Azure provider and no AWS or Google one.
+
+azure_only if {
+	some p in providers
+	p.name in {"azurerm", "azapi"}
+	not aws_or_google_provider
+}
+
+aws_or_google_provider if {
+	some p in providers
+	matches_any(p.name, ["^aws", "^google"])
+}
+
+# A warning, because a module may hold nothing taggable or name the input differently.
+warn contains msg if {
+	azure_only
+	some file in input
+	some name, block in file.contents.module
+	some body in blocks_of(block)
+	not body.tags
+
+	msg := sprintf(
+		"[TAG-6] %s: module.%s is called without tags. The azurerm provider has no default_tags, so resources inside the module are tagged only if the call passes them.",
+		[file.path, name],
 	)
 }
 
