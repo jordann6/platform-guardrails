@@ -130,6 +130,33 @@ jobs:
     #   enforce_container: true
 ```
 
+Report-only hides findings, never a broken scanner: a Checkov or Bandit crash fails
+the job either way.
+
+### gate: one required check per repo
+
+A ruleset can only require checks by name, and a skipped job counts as passing. The
+gate action gives the ruleset one check to require. It fails if any job it needs
+failed, was cancelled, or was skipped without being listed.
+
+```yaml
+  gate:
+    name: gate
+    if: always()
+    needs: [static, plan]   # every other job in this workflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: jordann6/platform-guardrails/.github/actions/gate@<commit-sha>
+        with:
+          needs: ${{ toJSON(needs) }}
+          allow_skipped: plan   # only jobs that are skipped by design
+```
+
+The gate sees only jobs in its own workflow, and a job missing from `needs` is not
+checked. This repo's `gate.test.sh` fails when its own list falls behind. A workflow
+with a `paths` filter should not hold the required gate, because a pull request that
+does not trigger it would wait forever.
+
 ### tf-ci.yml: Terraform with stricter gates
 
 ```yaml

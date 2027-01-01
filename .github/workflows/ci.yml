@@ -111,11 +111,19 @@ jobs:
 
       - name: Checkov scan
         id: checkov
+        env:
+          ENFORCE: ${{ inputs.enforce_iac }}
+        # --soft-fail turns findings into exit 0, but a crash still fails the job. Never
+        # add `|| true` here: it hid both, so enforce_iac could not block on Checkov.
         run: |
-          pip install --quiet checkov
-          checkov -d . --framework terraform --quiet --compact \
-            -o sarif -o cli --output-file-path . \
-            ${{ inputs.enforce_iac && ' ' || '--soft-fail' }} || true
+          # Pinned, same version as tf-ci.yml: an unpinned scanner changes what the gate
+          # enforces without a commit here.
+          pip install --quiet checkov==3.4.3
+          args=(-d . --framework terraform --quiet --compact -o sarif -o cli --output-file-path .)
+          if [ "$ENFORCE" != "true" ]; then
+            args+=(--soft-fail)
+          fi
+          checkov "${args[@]}"
 
       - name: Upload Checkov SARIF
         if: always()
@@ -125,7 +133,9 @@ jobs:
           category: checkov
         continue-on-error: true
 
+      # Still runs when Checkov blocks, so one run reports both scanners.
       - name: Trivy IaC scan
+        if: ${{ !cancelled() && steps.checkov.outcome != 'skipped' }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: config
@@ -155,11 +165,17 @@ jobs:
           python-version: "3.13"
 
       - name: Bandit SAST
+        env:
+          ENFORCE: ${{ inputs.enforce_sast }}
+        # SARIF output needs the sarif extra. Without it Bandit exited on a usage error
+        # and `|| true` hid that, so nothing was scanned. --exit-zero allows findings only.
         run: |
-          pip install --quiet bandit
-          bandit -r . -ll -x ./.venv,./venv,./node_modules,./tests \
-            -f sarif -o bandit.sarif \
-            ${{ inputs.enforce_sast && ' ' || '|| true' }}
+          pip install --quiet "bandit[sarif]==1.9.4"
+          args=(-r . -ll -x "./.venv,./venv,./node_modules,./tests" -f sarif -o bandit.sarif)
+          if [ "$ENFORCE" != "true" ]; then
+            args+=(--exit-zero)
+          fi
+          bandit "${args[@]}"
 
       - name: Upload Bandit SARIF
         if: always()

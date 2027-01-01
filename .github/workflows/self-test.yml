@@ -75,10 +75,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: shellcheck scripts/*.sh scripts/tests/*.sh install.sh
+      - run: shellcheck scripts/*.sh scripts/tests/*.sh install.sh .github/actions/gate/gate.sh
 
   contract:
-    name: Script tests (contract publishing, drift summary, cost gate, release render)
+    name: Script tests (contract publishing, drift summary, cost gate, release render, gate)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -86,6 +86,7 @@ jobs:
       - run: scripts/tests/drift-summary.test.sh
       - run: scripts/tests/cost-gate.test.sh
       - run: scripts/tests/render-release.test.sh
+      - run: scripts/tests/gate.test.sh
 
   # tf-plan and tf-apply report has_changes from `plan -detailed-exitcode`. The
   # setup-terraform wrapper turns exit code 2 into 0, which made every plan read
@@ -129,3 +130,16 @@ jobs:
           set -e
           echo "with changes: $changes (want 2), empty: $empty (want 0)"
           [ "$changes" -eq 2 ] && [ "$empty" -eq 0 ]
+
+  # The one check the ruleset on main requires. A new job must be added to `needs`;
+  # gate.test.sh fails until it is.
+  gate:
+    name: gate
+    if: always()
+    needs: [policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/gate
+        with:
+          needs: ${{ toJSON(needs) }}
