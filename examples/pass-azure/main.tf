@@ -137,3 +137,17 @@ resource "azurerm_key_vault" "recreated" {
     purge-protection = "off-by-design"
   }
 }
+
+# Azure tag names may be snake case. The same tags on an AWS resource would fail.
+resource "azurerm_resource_group" "snake_case" {
+  name     = "rg-guardrails-snake"
+  location = "eastus2"
+
+  tags = {
+    project     = "guardrails-fixture"
+    environment = "dev"
+    owner       = "jordan"
+    managed_by  = "terraform"
+    cost_center = "cc-0001"
+  }
+}

@@ -34,10 +34,12 @@ cost_center_pattern := "^cc-[0-9]{4}$"
 
 # --- helpers -----------------------------------------------------------------
 
-# The CostCenter value a resource declares inline, if any.
-resource_alloc_value(body) := v if {
-	is_object(body.tags)
-	v := body.tags[allocation_tag]
+# The CostCenter values a resource declares inline. A set, because an Azure resource can
+# spell the name more than one way (see known_tag_keys), and each value is checked.
+resource_alloc_values(r) := {v |
+	is_object(r.body.tags)
+	some key, v in r.body.tags
+	allocation_tag in known_tag_keys(r.type, {key})
 }
 
 # CostCenter values supplied by provider-level default_tags. Values, not just
@@ -80,7 +82,7 @@ deny contains msg if {
 	tags := object.get(r.body, "tags", null)
 	not unresolved(tags)
 
-	not resource_alloc_value(r.body)
+	count(resource_alloc_values(r)) == 0
 	not allocation_tag in default_tag_keys
 
 	msg := sprintf(
@@ -94,7 +96,7 @@ deny contains msg if {
 deny contains msg if {
 	some r in resources
 	taggable(r.type)
-	v := resource_alloc_value(r.body)
+	some v in resource_alloc_values(r)
 	is_placeholder(v)
 
 	msg := sprintf(
@@ -120,7 +122,7 @@ deny contains msg if {
 warn contains msg if {
 	some r in resources
 	taggable(r.type)
-	v := resource_alloc_value(r.body)
+	some v in resource_alloc_values(r)
 	is_string(v)
 	not unresolved(v)
 	not is_placeholder(v)

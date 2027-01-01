@@ -139,6 +139,24 @@ test_lab_decoy_key_exempt if ids([key, user({"lz-lab": "true"})]) == set()
 
 # --- tags
 
+# Azure names match in any case, with or without "_" or "-". AWS names must be exact.
+snake_tags := {"project": "p", "environment": "e", "owner": "o", "managed_by": "m"}
+
+test_azure_tag_name_styles if {
+	ids([rc("azurerm_key_vault", {"tags": snake_tags}, {})]) == set()
+	ids([rc("azurerm_key_vault", {"tags": {"PROJECT": "p", "Environment": "e", "owner": "o", "managed-by": "m"}}, {})]) == set()
+	ids([rc("azurerm_key_vault", {"tags": object.remove(snake_tags, ["owner"])}, {"tags": {"owner": true}})]) == set()
+}
+
+test_azure_missing_tag_still_denied if {
+	every k, _ in snake_tags {
+		ids([rc("azurerm_key_vault", {"tags": object.remove(snake_tags, [k])}, {})]) == {"PLAN-3"}
+	}
+	ids([rc("azurerm_key_vault", {"tags": object.union(object.remove(snake_tags, ["owner"]), {"owners": "o"})}, {})]) == {"PLAN-3"}
+}
+
+test_aws_snake_tags_denied if ids([rc("aws_sqs_queue", {"tags_all": snake_tags}, {})]) == {"PLAN-3"}
+
 test_aws_tags if {
 	ids([rc("aws_sqs_queue", {"tags_all": aws_tags}, {"tags_all": {}})]) == set()
 	ids([rc("aws_sqs_queue", {"tags_all": {"Project": "p"}}, {"tags_all": {}})]) == {"PLAN-3"}
