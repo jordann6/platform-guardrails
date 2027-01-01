@@ -132,8 +132,10 @@ jobs:
     #   enforce_container: true
 ```
 
-Report-only hides findings, never a broken scanner: a Checkov or Bandit crash fails
-the job either way.
+Report-only hides findings, never a broken scanner: a Checkov, Trivy or Bandit crash
+fails the job either way. `scanner-gates.test.py` proves it on every change here. It runs
+the steps straight out of the workflow files against known-bad code, clean code and a
+crashing scanner, and expects each block to name the right rule.
 
 ### gate: one required check per repo
 

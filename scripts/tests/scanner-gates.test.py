@@ -108,7 +108,7 @@ def git_repo(kind, _nested):
 def sarif_rules(name):
     def read(cwd, _output):
         f = cwd / name
-        if not f.exists():
+        if not f.exists() or not f.read_text().strip():  # a crash can leave an empty report
             return set()
         return {r["ruleId"] for r in json.loads(f.read_text())["runs"][0]["results"]}
 
