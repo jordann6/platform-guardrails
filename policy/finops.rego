@@ -62,6 +62,7 @@ is_placeholder(v) if {
 deny contains msg if {
 	uses_modules
 	not gcp_only
+	not azure_only
 	not allocation_tag in default_tag_keys
 
 	msg := sprintf(
