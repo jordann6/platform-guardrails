@@ -165,11 +165,17 @@ jobs:
           python-version: "3.13"
 
       - name: Bandit SAST
+        env:
+          ENFORCE: ${{ inputs.enforce_sast }}
+        # SARIF output needs the sarif extra. Without it Bandit exited on a usage error
+        # and `|| true` hid that, so nothing was scanned. --exit-zero allows findings only.
         run: |
-          pip install --quiet bandit
-          bandit -r . -ll -x ./.venv,./venv,./node_modules,./tests \
-            -f sarif -o bandit.sarif \
-            ${{ inputs.enforce_sast && ' ' || '|| true' }}
+          pip install --quiet "bandit[sarif]==1.9.4"
+          args=(-r . -ll -x "./.venv,./venv,./node_modules,./tests" -f sarif -o bandit.sarif)
+          if [ "$ENFORCE" != "true" ]; then
+            args+=(--exit-zero)
+          fi
+          bandit "${args[@]}"
 
       - name: Upload Bandit SARIF
         if: always()
