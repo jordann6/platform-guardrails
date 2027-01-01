@@ -1,0 +1,22 @@
+name: Gate
+description: >-
+  One required check for a whole workflow. Fails unless every job it needs succeeded.
+  A skipped job fails the gate unless it is listed in allow_skipped.
+
+inputs:
+  needs:
+    description: Pass `toJSON(needs)` from a job that needs every other job and runs on `always()`.
+    required: true
+  allow_skipped:
+    description: Job IDs that may be skipped, separated by spaces or newlines. Empty allows none.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Every needed job succeeded
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        ALLOW_SKIPPED: ${{ inputs.allow_skipped }}
+      run: '"$GITHUB_ACTION_PATH/gate.sh"'
