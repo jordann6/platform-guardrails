@@ -32,6 +32,12 @@ on:
       terraform_dir:
         type: string
         default: terraform
+      enforce_plan_policy:
+        description: >-
+          Fail the run when a plan policy (PLAN-1 to PLAN-4) denies. False reports the
+          findings as warnings. A policy check that cannot run fails either way.
+        type: boolean
+        default: false
       terraform_version:
         type: string
         default: 1.11.3
@@ -276,6 +282,25 @@ jobs:
         run: |
           chmod +x .guardrails-src/scripts/destroy-guard.sh
           .guardrails-src/scripts/destroy-guard.sh ${{ inputs.terraform_dir }}/plan.json
+
+      # Rules over the plan itself, which sees inside registry modules, dynamic blocks
+      # and values passed through variables. Report-only unless the caller opts in. Runs
+      # even when the destroy guard blocked, so one run shows both results.
+      - name: Install conftest
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
+        run: |
+          VERSION=0.56.0
+          SHA256=620f41640d63bbde1646a108ce2816ba54c980466ceebb7e754dda2d508e8cd5
+          curl -sSfL -o "$RUNNER_TEMP/conftest.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/conftest.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/conftest.tgz" -C /usr/local/bin conftest
+
+      - name: Plan policy
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
+        env:
+          PLAN_JSON: ${{ inputs.terraform_dir }}/plan.json
+          PLAN_POLICY_ENFORCE: ${{ inputs.enforce_plan_policy }}
+        run: .guardrails-src/scripts/plan-policy.sh "$PLAN_JSON"
 
       - name: Summarise plan
         if: always()

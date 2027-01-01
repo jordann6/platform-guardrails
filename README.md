@@ -24,6 +24,7 @@ of a long day. They have to be caught mechanically.
 | Trivy | CRITICAL/HIGH config findings | `tf-ci` |
 | conftest / OPA | Org rules Checkov does not know (see below) | `tf-ci` |
 | destroy-guard | Destroy or replace of a stateful resource | `tf-plan` |
+| plan policy | Open ingress, long-lived keys, missing tags and unapproved regions in the plan itself (report-only by default) | `tf-plan`, `tf-apply` |
 | Infracost | Cost diff comment on the PR | `tf-plan` |
 
 Custom policy in `policy/`:
@@ -63,6 +64,15 @@ Custom policy in `policy/`:
   statement that is not `Deny`. SCP-2 denies an unconditional `Deny` of `Action
   "*"` on `Resource "*"` unless its Sid is allowlisted. Runs only when the caller
   sets `scp_policy_glob`.
+- **plan** (`package plan`): the Terraform plan JSON, run by `tf-plan` and by the plan
+  job of `tf-apply`. Source scanning cannot see registry modules, dynamic blocks or
+  values passed through variables, and the plan has all of them resolved. PLAN-1 denies
+  internet ingress outside 80/443 (AWS, Azure, GCP). PLAN-2 denies long-lived keys.
+  PLAN-3 denies missing required tags or labels. PLAN-4 denies unapproved regions. Only
+  resources being created or updated are checked. A value that is unknown until apply
+  gets a warning (PLAN-5 ingress, PLAN-6 tags, PLAN-7 provider region), never a pass.
+  Findings are warnings until the caller sets `enforce_plan_policy: true`. A check that
+  could not run fails either way.
 
 Every finding starts with a rule ID (`[TAG-1]`, `[NET-5]`, `[ORG-4]`, `[SCP-2]`)
 so a log line maps to one rule. The self-test asserts each fail fixture produces
@@ -212,7 +222,7 @@ condition {
 }
 ```
 
-It plans, runs the destroy guard, summarises the changes into the job summary,
+It plans, runs the destroy guard and the plan policy, summarises the changes into the job summary,
 and posts a cost diff. The destroy guard is bypassed only by labelling the pull
 request `destroy-approved`, which makes "yes, delete the database" an explicit,
 recorded act rather than a scroll-past.
@@ -256,7 +266,7 @@ still fails the entire run at startup, with no logs and no jobs, on every push.
 three authenticate with OIDC only.
 
 `tf-apply.yml` is the just-in-time-to-prod control expressed in CI. It plans
-read-only, runs the destroy guard, and saves that exact plan; a second job bound
+read-only, runs the destroy guard and the plan policy, and saves that exact plan; a second job bound
 to a GitHub environment pauses for a required reviewer and then applies the saved
 plan. The reviewer approves the change they read, not a promise to re-plan, and
 the write-scoped role lives behind the environment so the plan half can never

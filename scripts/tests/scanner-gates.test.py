@@ -11,7 +11,7 @@ tests what callers get and not a copy of it. For each gate:
   - the same step with `|| true` added back lets bad code through, which shows the
     checks above would catch that regression
 
---install also runs the install steps and proves a wrong checksum stops them. It needs
+--install also runs the install steps (tf-plan.yml and tf-apply.yml included) and proves a wrong checksum stops them. It needs
 Linux and sudo, so it is for CI. Without it, the scanners must already be on PATH.
 """
 import json
@@ -31,7 +31,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "examples" / "scanners"
-WORKFLOWS = {n: yaml.safe_load((ROOT / ".github/workflows" / n).read_text()) for n in ("tf-ci.yml", "ci.yml")}
+WORKFLOWS = {n: yaml.safe_load((ROOT / ".github/workflows" / n).read_text()) for n in ("tf-ci.yml", "ci.yml", "tf-plan.yml", "tf-apply.yml")}
 TMP = Path(tempfile.mkdtemp(prefix="scanner-gates-"))
 INSTALL = "--install" in sys.argv[1:]
 
@@ -135,6 +135,8 @@ INSTALLS = [
     ("tf-ci.yml", "secrets", "Install gitleaks"),
     ("tf-ci.yml", "trivy", "Install Trivy"),
     ("tf-ci.yml", "policy", "Install conftest"),
+    ("tf-plan.yml", "plan", "Install conftest"),
+    ("tf-apply.yml", "plan", "Install conftest"),
     ("ci.yml", "secrets", "Install gitleaks"),
     ("ci.yml", "iac", "Install Trivy"),
 ]
