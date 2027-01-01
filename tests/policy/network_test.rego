@@ -174,6 +174,44 @@ test_vault_purge_protection if {
 	azure_ids("azurerm_key_vault", {"purge_protection_enabled": "${var.x}"}) == set()
 }
 
+marker := {"purge-protection": "off-by-design"}
+
+test_vault_purge_off_by_design_exempt if {
+	azure_ids("azurerm_key_vault", {"purge_protection_enabled": false, "tags": marker}) == set()
+}
+
+test_vault_marker_in_merge_exempt if {
+	every t in [
+		`${merge(local.tags, { purge-protection = "off-by-design" })}`,
+		"${merge(local.tags, {\n    \"purge-protection\" : \"off-by-design\"\n  })}",
+	] {
+		azure_ids("azurerm_key_vault", {"purge_protection_enabled": false, "tags": t}) == set()
+	}
+}
+
+test_vault_marker_needs_explicit_false if {
+	azure_ids("azurerm_key_vault", {"tags": marker}) == {"NET-16"}
+	azure_ids("azurerm_key_vault", {"purge_protection_enabled": null, "tags": marker}) == {"NET-16"}
+}
+
+test_vault_other_tags_not_exempt if {
+	every t in [
+		{"purge-protection": "off"},
+		{"lz-lab": "true"},
+		"${local.tags}",
+		`${merge(local.tags, { purge-protection = "off" })}`,
+		`${merge(local.tags, { no-purge-protection = "off-by-design" })}`,
+		"${merge(local.tags, {\n    # purge-protection = \"off-by-design\"\n  })}",
+		"${merge(local.tags, {\n    // purge-protection = \"off-by-design\"\n  })}",
+	] {
+		azure_ids("azurerm_key_vault", {"purge_protection_enabled": false, "tags": t}) == {"NET-16"}
+	}
+}
+
+test_marker_exempts_only_purge_protection if {
+	azure_warn_ids("azurerm_key_vault", {"purge_protection_enabled": false, "tags": marker}) == {"NET-17"}
+}
+
 test_public_network_access_warns if {
 	every t in ["azurerm_storage_account", "azurerm_key_vault"] {
 		azure_warn_ids(t, {}) == {"NET-17"}

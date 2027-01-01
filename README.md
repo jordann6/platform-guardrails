@@ -48,7 +48,9 @@ Custom policy in `policy/`:
   GCP VPC firewall rules, or GCP hierarchical/network firewall policy rules. NSG rules
   are read both standalone (NET-3) and inline in the group (NET-13). Azure storage
   accounts must turn off public blobs (NET-14) and keep TLS 1.2 or later (NET-15), and
-  Key Vaults need purge protection (NET-16). An omitted argument is judged by the azurerm
+  Key Vaults need purge protection (NET-16). A vault passes NET-16 without it only when
+  it sets `purge_protection_enabled = false` explicitly and is tagged
+  `purge-protection = "off-by-design"`. An omitted argument is judged by the azurerm
   default. Public network access on either is a warning (NET-17). No
   long-lived credentials (`aws_iam_access_key`, `google_service_account_key`).
   One narrow exception: an `aws_iam_access_key` whose user is an `aws_iam_user` in the

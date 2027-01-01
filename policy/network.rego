@@ -331,13 +331,36 @@ deny contains msg if {
 	)
 }
 
+# Narrow exception: a vault that must be purged and recreated under the same name, such
+# as a lab torn down after each session. It passes NET-16 only when it sets
+# purge_protection_enabled = false itself and is tagged purge-protection = "off-by-design".
+# A vault that leaves the argument out still fails, tagged or not.
+purge_off_by_design(r) if {
+	azure_setting(r.body, "purge_protection_enabled", "omitted") == "false"
+	purge_marker(r.body.tags)
+}
+
+purge_marker(tags) if {
+	some t in blocks_of(tags)
+	t["purge-protection"] == "off-by-design"
+}
+
+# merge(local.tags, {...}) reaches the parser as text, so the marker is matched there.
+# The text before it on the line cannot hold "#" or "/", so a commented-out marker does
+# not count.
+purge_marker(tags) if {
+	unresolved(tags)
+	regex.match(`(?m)^[^#/\n]*[{,\s]"?purge-protection"?\s*[=:]\s*"off-by-design"`, tags)
+}
+
 deny contains msg if {
 	some r in resources
 	r.type == "azurerm_key_vault"
 	azure_setting(r.body, "purge_protection_enabled", "false") == "false"
+	not purge_off_by_design(r)
 
 	msg := sprintf(
-		"[NET-16] %s: %s.%s has no purge protection, so a deleted vault can be purged before its retention ends. Set purge_protection_enabled = true (it cannot be turned off later).",
+		"[NET-16] %s: %s.%s has no purge protection, so a deleted vault can be purged before its retention ends. Set purge_protection_enabled = true (it cannot be turned off later), or if this is deliberate, set it to false and tag the vault purge-protection = \"off-by-design\".",
 		[r.path, r.type, r.name],
 	)
 }

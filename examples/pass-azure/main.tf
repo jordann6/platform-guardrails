@@ -117,3 +117,23 @@ resource "azurerm_key_vault" "protected" {
     CostCenter  = "cc-0001"
   }
 }
+
+# Purge protection off on purpose: set to false explicitly and marked with the tag.
+resource "azurerm_key_vault" "recreated" {
+  name                          = "kv-guardrails-lab"
+  resource_group_name           = azurerm_resource_group.app.name
+  location                      = azurerm_resource_group.app.location
+  tenant_id                     = "00000000-0000-0000-0000-000000000000"
+  sku_name                      = "standard"
+  purge_protection_enabled      = false
+  public_network_access_enabled = false
+
+  tags = {
+    Project          = "guardrails-fixture"
+    Environment      = "dev"
+    Owner            = "jordan"
+    ManagedBy        = "terraform"
+    CostCenter       = "cc-0001"
+    purge-protection = "off-by-design"
+  }
+}
