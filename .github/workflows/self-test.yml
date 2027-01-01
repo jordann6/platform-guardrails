@@ -33,6 +33,26 @@ jobs:
       - name: Fixtures yield their exact rule IDs, unit tests pass
         run: scripts/tests/policy-fixtures.test.sh
 
+  # Plans a root whose open security group is hidden from the HCL policies, offline with
+  # mock credentials, and requires the plan policy to catch it.
+  plan_policy:
+    name: Plan policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.11.3
+          terraform_wrapper: false
+      - name: Install conftest
+        run: |
+          VERSION=0.56.0
+          SHA256=620f41640d63bbde1646a108ce2816ba54c980466ceebb7e754dda2d508e8cd5
+          curl -sSfL -o "$RUNNER_TEMP/conftest.tgz" "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/conftest_${VERSION}_Linux_x86_64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/conftest.tgz" | sha256sum --check --strict
+          sudo tar -xzf "$RUNNER_TEMP/conftest.tgz" -C /usr/local/bin conftest
+      - run: scripts/tests/plan-policy.test.sh
+
   destroy_guard:
     name: Destroy guard
     runs-on: ubuntu-latest
@@ -149,7 +169,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners]
+    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
