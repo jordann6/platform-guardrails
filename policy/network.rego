@@ -48,17 +48,67 @@ deny contains msg if {
 	)
 }
 
+# --- Azure NSG rules ---------------------------------------------------------------
+
+# Azure compares these without regard to case. "Any" is the portal's name for "*".
+azure_public_sources := {"*", "any", "internet", "0.0.0.0/0", "::/0"}
+
+# The singular and plural forms of an argument, as one set of strings. Ports can be
+# written as numbers, so everything is formatted. A whole list that is an unresolved
+# reference contributes that reference, so it is not mistaken for an absent argument.
+azure_values(rule, one, many) := {sprintf("%v", [v]) |
+	some v in [object.get(rule, one, null), object.get(rule, many, null)]
+	not v in {null, ""}
+	not is_array(v)
+} |
+	{sprintf("%v", [v]) | some v in object.get(rule, many, [])}
+
+# An unresolved source is skipped. An unresolved port is not: the source is already
+# known to be the whole internet, and NET-1 and NET-2 treat it the same way.
+azure_open_rule(rule) := {"sources": sources, "ports": ports} if {
+	lower(rule.direction) == "inbound"
+	lower(rule.access) == "allow"
+	sources := {s |
+		some s in azure_values(rule, "source_address_prefix", "source_address_prefixes")
+		lower(s) in azure_public_sources
+	}
+	count(sources) > 0
+	ports := azure_values(rule, "destination_port_range", "destination_port_ranges")
+	not azure_web_only(ports)
+}
+
+azure_web_only(ports) if {
+	count(ports) > 0
+	every p in ports {
+		p in {"80", "443"}
+	}
+}
+
 deny contains msg if {
 	some r in resources
 	r.type == "azurerm_network_security_rule"
-	lower(r.body.direction) == "inbound"
-	lower(r.body.access) == "allow"
-	r.body.source_address_prefix in {"*", "Internet", "0.0.0.0/0"}
-	not r.body.destination_port_range in {"80", "443"}
+	open := azure_open_rule(r.body)
 
 	msg := sprintf(
-		"[NET-3] %s: %s.%s allows inbound traffic from %q on port %v.",
-		[r.path, r.type, r.name, r.body.source_address_prefix, r.body.destination_port_range],
+		"[NET-3] %s: %s.%s allows inbound traffic from %s on port %s. Restrict the source or serve only 80/443.",
+		[r.path, r.type, r.name, concat(", ", sort(open.sources)), concat(", ", sort(open.ports))],
+	)
+}
+
+# The same rule written inline in the group. Rules built by a dynamic block are not
+# visible here. PLAN-1 reads those from the plan.
+deny contains msg if {
+	some r in resources
+	r.type == "azurerm_network_security_group"
+	some rule in blocks_of(r.body.security_rule)
+	open := azure_open_rule(rule)
+
+	msg := sprintf(
+		"[NET-13] %s: %s.%s inline rule %q allows inbound traffic from %s on port %s. Restrict the source or serve only 80/443.",
+		[
+			r.path, r.type, r.name, object.get(rule, "name", "unnamed"),
+			concat(", ", sort(open.sources)), concat(", ", sort(open.ports)),
+		],
 	)
 }
 
@@ -238,5 +288,91 @@ warn contains msg if {
 	msg := sprintf(
 		"[NET-12] %s: %s.%s grants basic role %s. Use a predefined or custom role scoped to the job.",
 		[r.path, r.type, r.name, r.body.role],
+	)
+}
+
+# --- Azure storage and Key Vault ---------------------------------------------------
+#
+# An omitted argument takes the azurerm default, which is the same in 3.117.1 and
+# 4.81.0: public blobs allowed, TLS 1.2, purge protection off, public network access on.
+
+# The literal value of an argument as lower-case text, or the provider default when the
+# argument is omitted or null. Text, because HCL accepts "true" for true. An unresolved
+# reference stays as its "${...}" text, which matches no bad value, so no rule fires.
+azure_setting(body, field, fallback) := fallback if {
+	object.get(body, field, null) == null
+}
+
+azure_setting(body, field, _) := lower(sprintf("%v", [v])) if {
+	v := object.get(body, field, null)
+	v != null
+}
+
+deny contains msg if {
+	some r in resources
+	r.type == "azurerm_storage_account"
+	azure_setting(r.body, "allow_nested_items_to_be_public", "true") == "true"
+
+	msg := sprintf(
+		"[NET-14] %s: %s.%s lets containers and blobs be made public. Set allow_nested_items_to_be_public = false (the default is true).",
+		[r.path, r.type, r.name],
+	)
+}
+
+deny contains msg if {
+	some r in resources
+	r.type == "azurerm_storage_account"
+	version := azure_setting(r.body, "min_tls_version", "tls1_2")
+	version in {"tls1_0", "tls1_1"}
+
+	msg := sprintf(
+		"[NET-15] %s: %s.%s accepts %s. Set min_tls_version = \"TLS1_2\".",
+		[r.path, r.type, r.name, upper(version)],
+	)
+}
+
+# Narrow exception: a vault that must be purged and recreated under the same name, such
+# as a lab torn down after each session. It passes NET-16 only when it sets
+# purge_protection_enabled = false itself and is tagged purge-protection = "off-by-design".
+# A vault that leaves the argument out still fails, tagged or not.
+purge_off_by_design(r) if {
+	azure_setting(r.body, "purge_protection_enabled", "omitted") == "false"
+	purge_marker(r.body.tags)
+}
+
+purge_marker(tags) if {
+	some t in blocks_of(tags)
+	t["purge-protection"] == "off-by-design"
+}
+
+# merge(local.tags, {...}) reaches the parser as text, so the marker is matched there.
+# The text before it on the line cannot hold "#" or "/", so a commented-out marker does
+# not count.
+purge_marker(tags) if {
+	unresolved(tags)
+	regex.match(`(?m)^[^#/\n]*[{,\s]"?purge-protection"?\s*[=:]\s*"off-by-design"`, tags)
+}
+
+deny contains msg if {
+	some r in resources
+	r.type == "azurerm_key_vault"
+	azure_setting(r.body, "purge_protection_enabled", "false") == "false"
+	not purge_off_by_design(r)
+
+	msg := sprintf(
+		"[NET-16] %s: %s.%s has no purge protection, so a deleted vault can be purged before its retention ends. Set purge_protection_enabled = true (it cannot be turned off later), or if this is deliberate, set it to false and tag the vault purge-protection = \"off-by-design\".",
+		[r.path, r.type, r.name],
+	)
+}
+
+# A warning, because a public endpoint behind a default-deny firewall is a valid design.
+warn contains msg if {
+	some r in resources
+	r.type in {"azurerm_storage_account", "azurerm_key_vault"}
+	azure_setting(r.body, "public_network_access_enabled", "true") == "true"
+
+	msg := sprintf(
+		"[NET-17] %s: %s.%s has public network access on. Confirm its firewall denies by default, or set public_network_access_enabled = false and use a private endpoint.",
+		[r.path, r.type, r.name],
 	)
 }
