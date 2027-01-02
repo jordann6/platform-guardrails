@@ -1,0 +1,15 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "DAST self-test", "version": "1" },
+  "servers": [{ "url": "http://localhost:18090" }],
+  "paths": {
+    "/health": { "get": { "operationId": "health", "responses": { "200": { "description": "ok" } } } },
+    "/greet": {
+      "get": {
+        "operationId": "greet",
+        "parameters": [{ "name": "name", "in": "query", "required": true, "schema": { "type": "string" }, "example": "sam" }],
+        "responses": { "200": { "description": "ok" } }
+      }
+    }
+  }
+}

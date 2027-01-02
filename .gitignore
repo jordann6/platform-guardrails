@@ -10,3 +10,4 @@ tfplan
 *.tfvars
 *.tfvars.json
 !example.tfvars
+zap-report/

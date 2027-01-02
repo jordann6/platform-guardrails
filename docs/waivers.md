@@ -42,6 +42,8 @@ C# and Go files, and every line of `.semgrepignore`. Write the rule as `semgrep:
 or `semgrep:*` for a comment that names no rule, and leave out `resource`. One entry covers
 that rule in the whole file, so a second comment for the same rule there is not noticed.
 
+ZAP rules switched off in `.zap-rules.tsv` need an entry as `zap:<rule-id>`.
+
 Bandit's `nosec` and gitleaks allow comments are not covered.
 
 To adopt it, list today's skips and commit the file together with the callers.
