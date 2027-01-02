@@ -20,7 +20,7 @@ import common
 
 # Ways to silence a scanner or a policy rule instead of fixing the code.
 SUPPRESSION = re.compile(
-    r"checkov:|bridgecrew:|trivy:|tfsec:|tflint-ignore|nosec|lz-lab|off-by-design|ignore_changes",
+    r"checkov:|bridgecrew:|cortex:|trivy:|tfsec:|tflint-ignore|nosec|lz-lab|off-by-design|ignore_changes",
     re.IGNORECASE,
 )
 # Things a fix for a finding never needs, and that reach outside the resource.

@@ -1,0 +1,41 @@
+name: Waiver reminder
+
+# Reusable: keeps one issue open that lists waivers expired or due within 14 days, and
+# closes it when none are. Call it weekly. Kept apart from waivers.yml so the check on pull
+# requests never holds issues: write.
+
+on:
+  workflow_call:
+    inputs:
+      guardrails_ref:
+        description: platform-guardrails commit to run. Pass the SHA the caller pins in `uses:`.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    name: Remind
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          path: .guardrails-src
+          persist-credentials: false
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install --quiet pyyaml==6.0.3
+          python3 .guardrails-src/scripts/waivers.py remind .

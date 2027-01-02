@@ -1,0 +1,45 @@
+name: Expiring waivers
+
+# Reusable: every scanner skip in the repo needs an entry in waivers.yaml with an owner, a
+# reason and an expiry date. Call it once per repo, on pull_request and on push to main.
+# No credentials. New skips without an entry and expired entries fail a pull request.
+
+on:
+  workflow_call:
+    inputs:
+      guardrails_ref:
+        description: platform-guardrails commit to run. Pass the SHA the caller pins in `uses:`.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  waivers:
+    name: Waivers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Depth 2: on a pull request HEAD is the merge commit and HEAD^1 the target branch.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          path: .guardrails-src
+          persist-credentials: false
+      - name: Check waivers
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 -m pip install --quiet pyyaml==6.0.3
+          args=()
+          if [ "$EVENT" = pull_request ]; then
+            git worktree add --quiet --detach "$RUNNER_TEMP/base" HEAD^1
+            args=(--pr --base "$RUNNER_TEMP/base")
+          fi
+          python3 .guardrails-src/scripts/waivers.py check . "${args[@]}"

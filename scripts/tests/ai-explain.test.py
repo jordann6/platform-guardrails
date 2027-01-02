@@ -132,7 +132,7 @@ class Patches(unittest.TestCase):
         self.assertEqual(out.count("= true"), 1)
 
     def test_suppression(self):
-        for line in ("#checkov:skip=CKV_AWS_27:ok", "# trivy:ignore:AWS-0096", "#tfsec:ignore:x", "count = 0", 'tags = { lz-lab = "true" }',
+        for line in ("#checkov:skip=CKV_AWS_27:ok", "#cortex:skip=CKV_AWS_27:ok", "# trivy:ignore:AWS-0096", "#tfsec:ignore:x", "count = 0", 'tags = { lz-lab = "true" }',
                      'tags = { purge-protection = "off-by-design" }', "lifecycle { ignore_changes = all }"):
             self.rejected([(self.fix[0], f"{self.fix[1]}\n  {line}")])
 

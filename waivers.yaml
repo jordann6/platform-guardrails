@@ -1,0 +1,10 @@
+# Every scanner skip needs an entry. See README, Expiring waivers.
+waivers:
+  - rule: tag:purge-protection
+    path: examples/pass-azure/main.tf
+    resource: azurerm_key_vault.recreated
+    type: accepted
+    owner: jordan
+    reason: Test fixture. It proves that NET-16 accepts the off-by-design tag.
+    expires: 2027-12-31
+grandfathered: []
