@@ -12,7 +12,7 @@ on:
 # The credentialed gates (plan, destroy guard, cost diff) live in tf-plan.yml
 # and are deliberately not wired up here, because they need an OIDC role ARN
 # that this installer has no way to know. See "The credentialed half" in the
-# platform-guardrails README for the block to paste in once you have a role.
+# platform-guardrails docs/plan-and-apply.md for the block to paste in once you have a role.
 permissions:
   contents: read
 
