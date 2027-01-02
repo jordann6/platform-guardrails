@@ -104,7 +104,7 @@ def sast_workdir(kind, nested):
     d = workdir(kind, nested)
     # Waived code. It must not block, and must not reach GitHub, which would open an alert.
     # Written here, or the fixture would need a waiver of its own.
-    (d / "waived.py").write_text("eval(input())  # nosem" + "grep: eval-detected\n")
+    (d / "waived.py").write_text("eval(input())  # " + "nosemgrep: eval-detected\n")
     (d / ".guardrails-src").symlink_to(ROOT)
     (d / ".semgrep-rules").symlink_to(TMP / "semgrep-rules")
     return d
