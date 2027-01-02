@@ -215,8 +215,8 @@ Done. Remaining manual steps:
      because they need an OIDC role ARN this script cannot know. Once that role
      exists, copy the plan job from "The credentialed half" in the guardrails
      docs/plan-and-apply.md, and confirm the trust policy is scoped to this
-     repo. Add it only when the role is real: a gated job with missing permissions fails the run
-     at startup rather than skipping.
+     repo. Add it only when the role is real: a gated job with missing
+     permissions fails the run at startup rather than skipping.
   5. The FinOps allocation policy (CostCenter tag gate) is already active: it
      runs inside the static job via the shared policy set, no wiring needed.
      The FinOps cost *threshold* is stubbed as a commented 'finops' job in
