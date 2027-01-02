@@ -36,7 +36,13 @@ What counts as a skip: Checkov, Trivy, tfsec and TFLint ignore comments in `.tf`
 `lz-lab` and `purge-protection` exemption tags, and every setting in `.trivyignore`,
 `trivy.yaml`, `.checkov.yaml`, `.checkov.baseline` and rules or plugins switched off in `.tflint.hcl`. An
 inline comment is still what the scanner reads, and the entry is what keeps it allowed.
-Skips outside Terraform, such as Bandit's `nosec` and gitleaks allow comments, are not covered.
+
+Semgrep skips count too: `nosemgrep` and `nosem` comments in Python, JavaScript, TypeScript,
+C# and Go files, and every line of `.semgrepignore`. Write the rule as `semgrep:<rule-id>`,
+or `semgrep:*` for a comment that names no rule, and leave out `resource`. One entry covers
+that rule in the whole file, so a second comment for the same rule there is not noticed.
+
+Bandit's `nosec` and gitleaks allow comments are not covered.
 
 To adopt it, list today's skips and commit the file together with the callers.
 

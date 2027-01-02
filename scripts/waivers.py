@@ -25,6 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "ai_explain"))
 import comment  # noqa: E402
 import common  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sast_rules  # noqa: E402
+
 Waiver = namedtuple("Waiver", "rule path resource")
 REGISTER = "waivers.yaml"
 LIMITS = {"temporary": 180, "accepted": 366}
@@ -74,6 +77,17 @@ def in_terraform(path, text):
             yield Waiver(rule, path, enclosing(blocks, lines, number))
 
 
+# Semgrep's own pattern: a space, then the word in any case, then an optional list of rule
+# IDs. Without a list it hides every rule. [ ] keeps this line from matching itself.
+SEMGREP = re.compile(r"[ ]nosem(?:grep)?(?:[:=]\s*([\w.-]+(?:\s*,\s*[\w.-]+)*))?", re.IGNORECASE)
+
+
+def in_source(path, text):
+    for found in SEMGREP.findall(text):
+        for rule in found.split(",") if found else ["*"]:
+            yield Waiver(f"semgrep:{rule.strip()}", path, "")
+
+
 def leaves(value, name=""):
     if isinstance(value, dict):
         for key, item in value.items():
@@ -91,6 +105,9 @@ def in_config(path, text):
     if name == ".trivyignore":
         rules = [line.split("#")[0].split()[0] for line in text.splitlines() if line.split("#")[0].strip()]
         return [Waiver(rule, path, "") for rule in rules]
+    if name == ".semgrepignore":
+        rules = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+        return [Waiver(f"semgrep:{rule}", path, "") for rule in rules]
     if name == ".checkov.baseline":
         return [
             Waiver(rule, path, finding["resource"])
@@ -102,7 +119,7 @@ def in_config(path, text):
     return [Waiver(rule, path, "") for rule in leaves(yaml.safe_load(text) or {})]
 
 
-CONFIG = {".trivyignore", ".checkov.baseline", ".checkov.yaml", ".checkov.yml", "trivy.yaml", ".tflint.hcl"}
+CONFIG = {".trivyignore", ".checkov.baseline", ".checkov.yaml", ".checkov.yml", "trivy.yaml", ".tflint.hcl", ".semgrepignore"}
 
 
 def inventory(root):
@@ -110,12 +127,18 @@ def inventory(root):
     for folder, folders, files in os.walk(root):
         folders[:] = [f for f in folders if f not in IGNORED_DIRS]
         for name in files:
-            if not (name.endswith(".tf") or name in CONFIG):
+            if name.endswith(".tf"):
+                read = in_terraform
+            elif name in CONFIG:
+                read = in_config
+            elif Path(name).suffix in sast_rules.EXTENSIONS:
+                read = in_source
+            else:
                 continue
             file = Path(folder, name)
             path = file.relative_to(root).as_posix()
             try:
-                found |= set((in_terraform if name.endswith(".tf") else in_config)(path, file.read_text()))
+                found |= set(read(path, file.read_text()))
             except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
                 raise Invalid(f"{path} cannot be read ({type(error).__name__})") from None
     return found

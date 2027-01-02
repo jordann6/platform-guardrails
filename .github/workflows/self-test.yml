@@ -93,7 +93,7 @@ jobs:
           echo "Hourly guard flagged the standing resources as expected."
 
   # A scanner gate that cannot fail is decoration. This takes the scan and install
-  # steps out of tf-ci.yml and ci.yml and runs them as written: known-bad code must be
+  # steps out of tf-ci.yml, ci.yml and sast.yml and runs them as written: known-bad code must be
   # blocked by rule ID, clean code must pass, and a crash or a wrong checksum must fail.
   scanners:
     name: Scanner gates can fail
@@ -124,6 +124,25 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: pip install --quiet pyyaml==6.0.3
       - run: python3 scripts/tests/waivers.test.py
+
+  sast_tests:
+    name: SAST tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: pip install --quiet pyyaml==6.0.3
+      - run: python3 scripts/tests/sast.test.py
+
+  # This repo's own scripts. The bad fixtures are unsafe on purpose.
+  sast:
+    name: SAST
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/sast.yml
+    with:
+      guardrails_ref: ${{ github.sha }}
+      exclude: examples/scanners
 
   # This repo is the pilot: its own skips need entries in waivers.yaml.
   waivers:
@@ -198,7 +217,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners, ai_explain, waiver_tests, waivers]
+    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners, ai_explain, waiver_tests, waivers, sast_tests, sast]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
