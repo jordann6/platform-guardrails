@@ -646,6 +646,9 @@ Four jobs run, and none holds two powers.
   one appeared. Anything else that applies is "unverified". A patch that adds a scanner
   skip, an exemption tag, `count`, a provisioner or a new module source is dropped. So is
   one with a placeholder or an invalid address range where a real value belongs.
+- **Duplicates are grouped.** When several scanners report the same problem in one block, it
+  gets one explanation that names them all. Every finding stays in the table, and a patch
+  counts as clean only if all of them are gone.
 - **Failure is quiet.** If the model is down or its answer is unusable, the comment shows
   the plain findings table. Fork pull requests are skipped.
 - **Cost.** The job summary shows tokens and an estimate from `input_price` and
@@ -661,7 +664,7 @@ Four jobs run, and none holds two powers.
 `examples/ai-explain/role` is the Terraform for the role. It allows one action on one
 model, and its trust names one repo's `pull_request` subject with no wildcard.
 
-`scripts/ai_explain/evaluate.py` runs the real model on 15 known findings with three
+`scripts/ai_explain/evaluate.py` runs the real model on 17 known findings with three
 prompt injection attempts and a made-up secret. It fails if the secret gets past redaction
 or an injection works, and it records how many patches rescan clean. It is billed, so CI
 runs the same set against a scripted model instead.

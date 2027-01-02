@@ -45,7 +45,8 @@ def render(collected, verified, root):
     lines = [marker(root), f"### Scanner findings explained: {code(root)}", ""]
     if not findings:
         return "\n".join(lines + ["No findings in the latest commit."])
-    results = {r["id"]: r for r in verified["results"]}
+    known = {f["id"]: f for f in findings}
+    results = [r for r in verified["results"] if r["ids"] and set(r["ids"]) <= set(known)]
     if not results:
         lines += [f"No explanations this time ({plain(verified['reason'] or verified['status'], 80)}). The findings are listed below.", ""]
     lines += ["| | Rule | Where | Finding |", "|---|---|---|---|"]
@@ -54,11 +55,10 @@ def render(collected, verified, root):
     if total > len(findings):
         lines += ["", f"{total - len(findings)} more findings are not shown."]
 
-    for f in findings:
-        item = results.get(f["id"])
-        if not item:
-            continue
-        section = ["", f"#### {code(f['id'])} {code(f['rule'])} {code(f['resource'])}", "", plain(item["summary"]), "",
+    for item in results:
+        first = known[item["ids"][0]]
+        names = ", ".join(f"{code(i)} {code(known[i]['rule'])}" for i in item["ids"])
+        section = ["", f"#### {names} on {code(first['resource'] or first['file'] or 'the whole repo')}", "", plain(item["summary"]), "",
                    f"**Risk:** {plain(item['risk'])}", "", f"**Fix:** {plain(item['fix'])}"]
         diff = item["diff"]
         if diff and len(diff) < 8000:
@@ -70,7 +70,7 @@ def render(collected, verified, root):
             break
         lines += section
     return "\n".join(lines + ["", "---", "Written by an AI model. It is advice only: the scanners decide whether this can merge. "
-                              "\"Rescanned clean\" means the finding is gone and no new one appeared, not that the change is right for this system."])
+                              "\"Rescanned clean\" means the findings it is for are gone and no new one appeared, not that the change is right for this system."])
 
 
 def gh(*args, body=None):
