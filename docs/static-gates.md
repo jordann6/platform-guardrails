@@ -48,6 +48,9 @@ fails the job either way. `scanner-gates.test.py` proves it on every change here
 the steps straight out of the workflow files against known-bad code, clean code and a
 crashing scanner, and expects each block to name the right rule.
 
+For app code, add `sast.yml`. It covers five languages and blocks by default, where
+Bandit here covers only Python. See [app security](app-security.md).
+
 ## gate: one required check per repo
 
 A ruleset can only require checks by name, and a skipped job counts as passing. The

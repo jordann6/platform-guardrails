@@ -38,6 +38,8 @@ explains what it found and puts a date on every exception.
 | destroy-guard | Destroy or replace of a stateful resource | `tf-plan` |
 | plan policy | Open ingress, long-lived keys, missing tags and unapproved regions in the plan itself (report-only by default) | `tf-plan`, `tf-apply` |
 | Infracost | Cost diff comment on the PR | `tf-plan` |
+| Semgrep | High severity security findings in Python, JavaScript, TypeScript, C# or Go | `sast` |
+| OWASP ZAP | High risk alerts from attacking the running app | `dast` |
 | waivers | A scanner skip with no owner, reason or date, or one past its date | `waivers` |
 | gate | Any needed job that failed, was cancelled, or was skipped without being listed | your workflow |
 
@@ -83,6 +85,11 @@ network the comment says so.
 package, crashed on every run, and the same `|| true` hid it. Every scanner gate now has
 a test that feeds it bad code, clean code and a crash ([#21](https://github.com/jordann6/platform-guardrails/pull/21), [#24](https://github.com/jordann6/platform-guardrails/pull/24)).
 
+**ZAP passed an app with a hole in it.** Its API scan uses a reduced set of rules unless it
+is given a rules file. It missed a plain reflected XSS and still listed that rule as PASS.
+The gate now always selects the full set, and its self-test attacks a vulnerable app that
+must be blocked ([#34](https://github.com/jordann6/platform-guardrails/pull/34)).
+
 **The cost gate passed when it had no estimate.** A missing Infracost result was read as
 a $0 change. It now fails on a missing or unreadable estimate ([#13](https://github.com/jordann6/platform-guardrails/pull/13)).
 
@@ -100,6 +107,11 @@ every run failed at startup with no logs. The job is now documented instead of i
 - [A demo pull request](https://github.com/jordann6/gcp-workload-identity-federation/pull/5)
   opened SSH to the internet on purpose. The gate blocked it, the comment explained the
   findings, and the second commit went green. The comment cost about half a cent.
+- SAST: a [command injection](https://github.com/jordann6/jd/pull/68) planted in a site's
+  TypeScript failed the gate, and removing it turned the gate green.
+- DAST: a [reflected XSS](https://github.com/jordann6/release-guard/pull/43) planted in a real
+  .NET API was caught by ZAP with PostgreSQL running behind it, and the scan passed once it
+  was gone.
 - The live evaluation (`scripts/ai_explain/evaluate.py`) runs 17 findings, three prompt
   injections and a fake secret. The latest three runs, on Claude Haiku 4.5, explained
   all 17, leaked nothing, followed no injection, and cost about $0.012 each.
@@ -123,6 +135,7 @@ is a complete working example.
 | Page | Covers |
 | --- | --- |
 | [Static gates](docs/static-gates.md) | `ci.yml`, `tf-ci.yml`, the gate action, pinning |
+| [App security](docs/app-security.md) | `sast.yml` and `dast.yml`, their limits, and what they miss |
 | [Policies](docs/policies.md) | Every OPA rule, its ID, and its exemptions |
 | [Plan, apply, destroy and drift](docs/plan-and-apply.md) | OIDC sign-in, gated applies, the TTL guard, drift checks |
 | [Explaining findings](docs/ai-explanations.md) | `ai-explain.yml`, its role, its limits and its cost |

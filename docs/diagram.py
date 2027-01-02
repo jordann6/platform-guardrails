@@ -55,7 +55,7 @@ text(1430, 348, ["main"])
 
 # Checks that decide
 rows = [
-    (135, trivy, ["Scanners", "gitleaks, Checkov, Trivy, TFLint"]),
+    (135, trivy, ["Scanners", "gitleaks, Checkov, Trivy, TFLint", "Semgrep (SAST), ZAP (DAST)"]),
     (265, DOCS / "icons/opa.png", ["Policy as code", "OPA rules on the source and the plan"]),
     (395, python, ["Waivers", "every skip has an owner and a date"]),
 ]
