@@ -7,7 +7,7 @@ name: CI
 # Usage in caller repo:
 #   jobs:
 #     ci:
-#       uses: jordann6/platform-guardrails/.github/workflows/ci.yml@v1
+#       uses: jordann6/platform-guardrails/.github/workflows/ci.yml@<commit-sha>
 #       permissions:
 #         contents: read
 #         security-events: write
