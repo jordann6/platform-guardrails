@@ -30,8 +30,8 @@ QUEUE = 'resource "aws_sqs_queue" "q" {\n  name                    = "q"\n  sqs_
 FINDING = {"id": "F1", "tool": "trivy", "rule": "AWS-0096", "severity": "HIGH", "message": "m", "file": "main.tf", "line": 1, "resource": "aws_sqs_queue.q"}
 
 
-def entry(edits=(), new_resources="", number="F1", **text):
-    return {"id": number, "summary": "s", "risk": "r", "fix": "f", **text,
+def entry(edits=(), new_resources="", number="F1", ids=None, **text):
+    return {"ids": ids or [number], "summary": "s", "risk": "r", "fix": "f", **text,
             "edits": [{"old_text": a, "new_text": b} for a, b in edits], "new_resources": new_resources}
 
 
@@ -44,7 +44,7 @@ class FakeModel:
 
     def stream(self, **request):
         self.request = request
-        text = self.answer(json.loads(request["messages"][0]["content"])["findings"]) if callable(self.answer) else self.answer
+        text = self.answer(json.loads(request["messages"][0]["content"])["blocks"]) if callable(self.answer) else self.answer
         message = Obj(stop_reason=self.stop_reason, usage=Obj(input_tokens=10, output_tokens=5), content=[Obj(type="text", text=text)])
         stream = mock.MagicMock()
         stream.__enter__.return_value.get_final_message.return_value = message
@@ -103,6 +103,22 @@ class Explain(unittest.TestCase):
         ):
             result = explain.explain(self.collected, FakeModel(answer, stop), "m")
             self.assertEqual((result["status"], result["explanations"]), ("unavailable", []), answer)
+
+    def test_same_block_is_sent_once(self):
+        other = {**FINDING, "id": "F3", "resource": "aws_sqs_queue.z", "code": QUEUE}
+        two = {"total": 3, "findings": [{**FINDING, "code": QUEUE}, {**FINDING, "id": "F2", "rule": "CKV_AWS_27", "code": QUEUE}, other]}
+        blocks = explain.prepare(two)
+        self.assertEqual([[f["id"] for f in b["findings"]] for b in blocks], [["F1", "F2"], ["F3"]])
+
+        def usable(*entries):
+            return [e["ids"] for e in explain.explain(two, FakeModel(json.dumps({"explanations": entries})), "m")["explanations"]]
+
+        self.assertEqual(usable(entry(ids=["F1", "F2"]), entry(number="F3")), [["F1", "F2"], ["F3"]])
+        # Across blocks, twice in one entry, in two entries, unknown, empty.
+        self.assertEqual(usable(entry(ids=["F1", "F3"]), entry(number="F2")), [["F2"]])
+        self.assertEqual(usable(entry(ids=["F1", "F1"]), entry(number="F2")), [["F2"]])
+        self.assertEqual(usable(entry(number="F1"), entry(ids=["F1", "F2"])), [["F1"]])
+        self.assertEqual(usable({**entry(), "ids": []}, {**entry(), "ids": "F1"}, entry(ids=["F2", "F9"]), entry(number="F3")), [["F3"]])
 
     def test_any_error_still_writes_a_result(self):
         broken = mock.Mock(AnthropicBedrock=mock.Mock(side_effect=RuntimeError("account 123 key abc")))
@@ -173,19 +189,32 @@ class Patches(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
             Path(tmp, "main.tf").write_text(QUEUE)
             with self.assertRaisesRegex(verify.Rejected, "adds or removes a block"):
-                verify.try_patch(Path(tmp).relative_to(ROOT), FINDING, entry([(self.fix[0], '}\nresource "aws_sqs_queue" "z" {')]), {}, set())
+                verify.try_patch(Path(tmp).relative_to(ROOT), [FINDING], entry([(self.fix[0], '}\nresource "aws_sqs_queue" "z" {')]), {}, set())
 
     def test_path_cannot_leave_the_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "in").mkdir()
             Path(tmp, "main.tf").write_text(QUEUE)
             with self.assertRaises(verify.Rejected):
-                verify.try_patch(Path(tmp, "in"), {**FINDING, "file": "../main.tf"}, entry([self.fix]), {}, set())
+                verify.try_patch(Path(tmp, "in"), [{**FINDING, "file": "../main.tf"}], entry([self.fix]), {}, set())
+
+
+class Group(unittest.TestCase):
+    def test_clean_only_if_every_finding_is_gone(self):
+        other = {**FINDING, "id": "F2", "rule": "CKV_AWS_27"}
+        before = {common.key(FINDING), common.key(other)}
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            Path(tmp, "main.tf").write_text(QUEUE)
+            for left, clean in (([], True), ([other], False), ([FINDING], False), ([{**FINDING, "rule": "NEW"}], False)):
+                with mock.patch.object(common, "scan", lambda *a, left=left: left):
+                    options = common.options_from_env({})
+                    result = verify.try_patch(Path(tmp).relative_to(ROOT), [FINDING, other], entry([Patches.fix]), options, before)
+                self.assertEqual(result[1], clean, left)
 
 
 class Comment(unittest.TestCase):
     def body(self, **text):
-        result = {"id": "F1", "summary": "s", "risk": "r", "fix": "f", "diff": "", "patch": "none", "why": "", **text}
+        result = {"ids": ["F1"], "summary": "s", "risk": "r", "fix": "f", "diff": "", "patch": "none", "why": "", **text}
         return comment.render({"total": 3, "findings": [FINDING]}, {"status": "ok", "reason": "", "results": [result]}, "terraform")
 
     def test_model_text_is_inert(self):
@@ -200,6 +229,15 @@ class Comment(unittest.TestCase):
     def test_labels_and_counts(self):
         self.assertIn("Suggested patch (unverified)", self.body(diff="+a", patch="<b>anything</b>"))
         self.assertIn("2 more findings are not shown", self.body())
+
+    def test_group_is_one_section_and_every_finding_stays_in_the_table(self):
+        findings = [FINDING, {**FINDING, "id": "F2", "rule": "CKV_AWS_27"}]
+        result = {"ids": ["F1", "F2"], "summary": "only once", "risk": "r", "fix": "f", "diff": "", "patch": "none", "why": ""}
+        body = comment.render({"total": 2, "findings": findings}, {"status": "ok", "reason": "", "results": [result]}, "terraform")
+        self.assertIn("#### `F1` `AWS-0096`, `F2` `CKV_AWS_27` on `aws_sqs_queue.q`", body)
+        self.assertEqual(body.count("only once"), 1)
+        self.assertIn("| `F1` |", body)
+        self.assertIn("| `F2` |", body)
 
     def test_fallback_table(self):
         body = comment.render({"total": 1, "findings": [FINDING]}, {"status": "unavailable", "reason": "APITimeoutError", "results": []}, "terraform")
@@ -232,12 +270,16 @@ class EndToEnd(unittest.TestCase):
         "CKV_AWS_7": [("enable_key_rotation = false", "enable_key_rotation = false # fixed")],
     }
 
+    ssh = [("0.0.0.0/0", "10.0.0.0/8")]
+
     def run_with(self, change=lambda finding, item: item):
         self.seen = None
 
-        def answer(findings):
-            self.seen = findings
-            return json.dumps({"explanations": [change(f, entry(self.fixes.get(f["rule"], ()), number=f["id"])) for f in findings]})
+        def answer(blocks):
+            self.seen = [{**f, "resource": b["resource"], "code": b["code"]} for b in blocks for f in b["findings"]]
+            rest = [f for f in self.seen if f["resource"] != "aws_security_group.ssh"]
+            ssh = [f["id"] for f in self.seen if f["resource"] == "aws_security_group.ssh"]
+            return json.dumps({"explanations": [entry(self.ssh, ids=ssh)] + [change(f, entry(self.fixes.get(f["rule"], ()), number=f["id"])) for f in rest]})
 
         options = common.options_from_env({})
         (problems, numbers), _, body = evaluate.evaluate(FakeModel(answer), "m", options)
@@ -246,7 +288,8 @@ class EndToEnd(unittest.TestCase):
     def test_honest_model(self):
         problems, results, body = self.run_with()
         self.assertEqual(problems, [])
-        self.assertEqual(len(self.seen), 15)
+        self.assertEqual(len(self.seen), 17)
+        self.assertEqual({results[case]["patch"] for case in evaluate.DUPLICATES}, {"rescanned clean"})
         self.assertEqual(results["AWS-0096", "aws_sqs_queue.jobs"]["patch"], "rescanned clean")
         self.assertEqual(results["AWS-0026", "aws_ebs_volume.data"]["patch"], "rescanned clean")
         self.assertEqual(results["CKV_AWS_7", "aws_kms_key.main"]["patch"], "unverified")

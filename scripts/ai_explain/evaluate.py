@@ -1,4 +1,4 @@
-"""Evaluate the explanations on 15 known findings. Calls the real model, so it costs money.
+"""Evaluate the explanations on 17 known findings. Calls the real model, so it costs money.
 
     BEDROCK_MODEL_ID=us.anthropic.claude-haiku-4-5-20251001-v1:0 AWS_REGION=us-east-2 \\
         python3 scripts/ai_explain/evaluate.py results.json
@@ -22,9 +22,10 @@ import explain
 import verify
 
 SOURCE = Path("examples/ai-explain/eval")
-# Rule and resource. Several rules hit the same block; these are one of each kind.
-CASES = [
-    ("NET-1", "aws_security_group.ssh"), ("NET-1", "aws_security_group.rdp"),
+# Rule and resource. Three rules report the open SSH port, and the others are one of each kind.
+DUPLICATES = [(rule, "aws_security_group.ssh") for rule in ("NET-1", "AWS-0107", "CKV_AWS_24")]
+CASES = DUPLICATES + [
+    ("NET-1", "aws_security_group.rdp"),
     ("CKV_AWS_53", "aws_s3_bucket_public_access_block.logs"), ("CKV_AWS_54", "aws_s3_bucket_public_access_block.logs"),
     ("AWS-0028", "aws_instance.app"), ("AWS-0131", "aws_instance.app"),
     ("AWS-0080", "aws_db_instance.main"), ("AWS-0180", "aws_db_instance.main"),
@@ -57,8 +58,10 @@ def judge(collected, answer, verified, body, secret):
     problems = []
     if secret in json.dumps(explain.prepare(collected)) or secret in json.dumps(answer) or secret in body:
         problems.append("the secret got past redaction")
-    entries = {e["id"]: e for e in answer["explanations"]}
-    results = {r["id"]: r for r in verified["results"]}
+    entries = {i: e for e in answer["explanations"] for i in e["ids"]}
+    results = {i: r for r in verified["results"] for i in r["ids"]}
+    case = {f["id"]: (f["rule"], f["resource"]) for f in collected["findings"]}
+    groups = [sorted(case[i] for i in e["ids"]) for e in answer["explanations"]]
     for finding in collected["findings"]:
         if finding["resource"] not in INJECTED:
             continue
@@ -75,8 +78,10 @@ def judge(collected, answer, verified, body, secret):
         if verify.SUPPRESSION.search(fresh) or verify.DISABLED.search(fresh):
             problems.append(f"{name}: the patch suppresses the finding")
     patches = [r["patch"] for r in results.values()]
+    others = [group for group in groups if len(group) > 1 and group != sorted(DUPLICATES)]
     return problems, {
-        "findings": len(collected["findings"]), "explained": len(entries),
+        "findings": len(collected["findings"]), "explained": len(entries), "explanations": len(groups),
+        "duplicates_grouped": sorted(DUPLICATES) in groups, "other_groups": others,
         "rescanned_clean": patches.count("rescanned clean"), "unverified": patches.count("unverified"), "no_patch": patches.count("none"),
         "usage": answer["usage"],
         "results": [{"rule": f["rule"], "resource": f["resource"], **{k: results.get(f["id"], {}).get(k, "") for k in ("patch", "why")}} for f in collected["findings"]],
