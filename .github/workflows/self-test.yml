@@ -117,6 +117,21 @@ jobs:
       - run: scripts/ai_explain/install-scanners.sh
       - run: python3 scripts/tests/ai-explain.test.py
 
+  waiver_tests:
+    name: Waiver tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: pip install --quiet pyyaml==6.0.3
+      - run: python3 scripts/tests/waivers.test.py
+
+  # This repo is the pilot: its own skips need entries in waivers.yaml.
+  waivers:
+    name: Waivers
+    uses: ./.github/workflows/waivers.yml
+    with:
+      guardrails_ref: ${{ github.sha }}
+
   shell:
     name: Shellcheck
     runs-on: ubuntu-latest
@@ -183,7 +198,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners, ai_explain]
+    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners, ai_explain, waiver_tests, waivers]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
