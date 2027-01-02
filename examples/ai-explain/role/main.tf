@@ -28,6 +28,12 @@ variable "model" {
   default     = "anthropic.claude-haiku-4-5-20251001-v1:0"
 }
 
+variable "role_name" {
+  description = "Role names are unique per account, so give each repo after the first its own."
+  type        = string
+  default     = "gha-ai-explain"
+}
+
 data "aws_caller_identity" "current" {}
 
 data "aws_region" "current" {}
@@ -85,7 +91,7 @@ data "aws_iam_policy_document" "invoke" {
 }
 
 resource "aws_iam_role" "explain" {
-  name                 = "gha-ai-explain"
+  name                 = var.role_name
   assume_role_policy   = data.aws_iam_policy_document.trust.json
   max_session_duration = 3600
 

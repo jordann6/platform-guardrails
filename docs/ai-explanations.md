@@ -56,6 +56,7 @@ Four jobs run, and none holds two powers.
 
 `examples/ai-explain/role` is the Terraform for the role. It allows one action on one
 model, and its trust names one repo's `pull_request` subject with no wildcard.
+Role names are unique per account, so set `role_name` for every repo after the first.
 
 `scripts/ai_explain/evaluate.py` runs the real model on 17 known findings with three
 prompt injection attempts and a made-up secret. It fails if the secret gets past redaction
