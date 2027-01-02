@@ -44,11 +44,11 @@ class Invalid(Exception):
 INLINE = (
     re.compile(r"(?:checkov|bridgecrew|cortex):skip= *([\w-]+(?:,[\w-]+)*)?", re.IGNORECASE),
     re.compile(r"(?:trivy|tfsec):ignore:([^\s:\[]+)", re.IGNORECASE),
-    re.compile(r"tflint-ignore(?:-file)?: *([\w-]+(?:, *[\w-]+)*)"),
+    re.compile(r"tflint-ignore(?:-file)?: *([\w-]+(?: *, *[\w-]+)*)"),
 )
 # Tags that exempt a resource from a policy rule. Keep in step with policy/*.rego.
 TAG = re.compile(r'"?\b(lz-lab|purge-protection)"?\s*[=:]\s*"(?:true|off-by-design)"')
-DISABLED_RULE = re.compile(r'rule\s+"([^"]+)"\s*\{[^}]*?\benabled\s*=\s*false', re.DOTALL)
+TFLINT_OFF = re.compile(r'(?:rule|plugin)\s+"([^"]+)"\s*\{[^}]*?\benabled\s*=\s*false|\b(disabled_by_default)\s*=\s*true', re.DOTALL)
 
 
 def enclosing(blocks, lines, number):
@@ -97,7 +97,8 @@ def in_config(path, text):
             for file in json.loads(text)["failed_checks"] for finding in file["findings"] for rule in finding["check_ids"]
         ]
     if name == ".tflint.hcl":
-        return [Waiver(rule, path, "") for rule in DISABLED_RULE.findall(re.sub(r"(?m)^\s*(#|//).*$", "", text))]
+        found = TFLINT_OFF.findall(re.sub(r"(?m)^\s*(#|//).*$", "", text))
+        return [Waiver(name or setting, path, "") for name, setting in found]
     return [Waiver(rule, path, "") for rule in leaves(yaml.safe_load(text) or {})]
 
 

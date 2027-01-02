@@ -702,7 +702,7 @@ grandfathered: []
 
 What counts as a skip: Checkov, Trivy, tfsec and TFLint ignore comments in `.tf` files, the
 `lz-lab` and `purge-protection` exemption tags, and every setting in `.trivyignore`,
-`trivy.yaml`, `.checkov.yaml`, `.checkov.baseline` and rules disabled in `.tflint.hcl`. An
+`trivy.yaml`, `.checkov.yaml`, `.checkov.baseline` and rules or plugins switched off in `.tflint.hcl`. An
 inline comment is still what the scanner reads, and the entry is what keeps it allowed.
 Skips outside Terraform, such as Bandit's `nosec` and gitleaks allow comments, are not covered.
 

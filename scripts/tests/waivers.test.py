@@ -59,7 +59,8 @@ class Inventory(Case):
             ("#trivy:ignore:AWS-0096", {"AWS-0096"}), ("//tfsec:ignore:aws-sqs-x", {"aws-sqs-x"}), ("/* trivy:ignore:AWS-0096 */", {"AWS-0096"}),
             ("#trivy:ignore:AWS-1 trivy:ignore:AWS-2", {"AWS-1", "AWS-2"}), ("#trivy:ignore:AWS-1:exp:2030-01-01", {"AWS-1"}),
             ("#trivy:ignore:AWS-1[name=q]", {"AWS-1"}), ("#trivy:ignore:*", {"*"}), ("# tflint-ignore: rule_a, rule_b", {"rule_a", "rule_b"}),
-            ("# tflint-ignore-file: rule_a", {"rule_a"}), ("# nothing here", set()),
+            ("# tflint-ignore: rule_a , rule_b", {"rule_a", "rule_b"}),
+            ("# tflint-ignore-file: rule_a", {"rule_a"}), ("# tflint-ignore: all", {"all"}), ("# nothing here", set()),
         ):
             inside = self.found('resource "a" "b" {\n  ' + text + "\n}\n")
             above = self.found(text + '\n# more\nresource "a" "b" {\n}\n')
@@ -80,6 +81,7 @@ class Inventory(Case):
             ("sub/.checkov.yml", "skip-path: [x]\n", {"skip-path=x"}),
             ("trivy.yaml", "scan:\n  skip-files:\n    - main.tf\n", {"scan.skip-files=main.tf"}),
             (".tflint.hcl", 'plugin "aws" {\n  enabled = true\n}\nrule "a" {\n  enabled = false\n}\nrule "b" {\n  enabled = true\n}\n# rule "c" { enabled = false }\n', {"a"}),
+            (".tflint.hcl", 'config {\n  disabled_by_default = true\n}\nplugin "terraform" {\n  enabled = false\n}\n', {"disabled_by_default", "terraform"}),
             (".checkov.baseline", '{"failed_checks": [{"file": "/main.tf", "findings": [{"resource": "a.b", "check_ids": ["CKV_1"]}]}]}', {"CKV_1"}),
         ):
             self.assertEqual({r for r, _ in self.found(text, name)}, rules, name)
