@@ -108,6 +108,9 @@ def in_config(path, text):
     if name == ".semgrepignore":
         rules = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
         return [Waiver(f"semgrep:{rule}", path, "") for rule in rules]
+    if name == ".zap-rules.tsv":
+        rules = [line.split("\t")[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+        return [Waiver(f"zap:{rule}", path, "") for rule in rules]
     if name == ".checkov.baseline":
         return [
             Waiver(rule, path, finding["resource"])
@@ -119,7 +122,7 @@ def in_config(path, text):
     return [Waiver(rule, path, "") for rule in leaves(yaml.safe_load(text) or {})]
 
 
-CONFIG = {".trivyignore", ".checkov.baseline", ".checkov.yaml", ".checkov.yml", "trivy.yaml", ".tflint.hcl", ".semgrepignore"}
+CONFIG = {".trivyignore", ".checkov.baseline", ".checkov.yaml", ".checkov.yml", "trivy.yaml", ".tflint.hcl", ".semgrepignore", ".zap-rules.tsv"}
 
 
 def inventory(root):

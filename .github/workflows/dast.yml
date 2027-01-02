@@ -1,0 +1,80 @@
+name: DAST (OWASP ZAP)
+
+# Reusable: starts the app on the runner, attacks it with ZAP, and stops it again. Only for
+# repos that serve HTTP. It never scans anything but localhost, and holds no credentials.
+
+on:
+  workflow_call:
+    inputs:
+      guardrails_ref:
+        description: platform-guardrails commit to run. Pass the SHA the caller pins in `uses:`.
+        type: string
+        required: true
+      start_command:
+        description: Starts the app, from the repo root. It may keep running or return, as `docker compose up -d` does.
+        type: string
+        required: true
+      stop_command:
+        description: Stops what start_command left running. Always runs, also after a failure.
+        type: string
+        default: ""
+      target_url:
+        description: Where the app answers, on localhost or 127.0.0.1.
+        type: string
+        required: true
+      health_url:
+        description: Must answer 200 before the scan starts and after it ends. Empty means target_url.
+        type: string
+        default: ""
+      openapi_path:
+        description: >-
+          OpenAPI 3 file, JSON or YAML. With it every operation is attacked. Without it ZAP
+          only follows links and reads responses. start_command may generate it.
+        type: string
+        default: ""
+      enforce:
+        description: Fail on findings. False reports them and passes. A broken scan always fails.
+        type: boolean
+        default: true
+      block_risk:
+        description: Lowest ZAP risk that blocks, High, Medium or Low. Lower ones are reported.
+        type: string
+        default: High
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    name: ZAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          path: .guardrails-src
+          persist-credentials: false
+      - name: ZAP scan
+        env:
+          START_COMMAND: ${{ inputs.start_command }}
+          STOP_COMMAND: ${{ inputs.stop_command }}
+          TARGET_URL: ${{ inputs.target_url }}
+          HEALTH_URL: ${{ inputs.health_url }}
+          OPENAPI_PATH: ${{ inputs.openapi_path }}
+          ENFORCE: ${{ inputs.enforce }}
+          BLOCK_RISK: ${{ inputs.block_risk }}
+        run: |
+          pip install --quiet "pyyaml==6.0.3"
+          python3 .guardrails-src/scripts/dast.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: zap-report
+          path: zap-report
+          retention-days: 14
+          if-no-files-found: ignore

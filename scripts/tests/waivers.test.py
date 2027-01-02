@@ -99,6 +99,9 @@ class Inventory(Case):
             self.assertEqual(self.found(text, "notes.md"), set())
         self.assertEqual(self.found("# ours\n\ntests/\n!tests/keep.py\n", ".semgrepignore"), {("semgrep:tests/", ""), ("semgrep:!tests/keep.py", "")})
 
+    def test_zap_rules(self):
+        self.assertEqual(self.found("# ours\n\n10020\tIGNORE\twhy\n", ".zap-rules.tsv"), {("zap:10020", "")})
+
     def test_unreadable_config_is_an_error(self):
         for name, text in ((".checkov.yaml", "a: [\n"), (".checkov.baseline", "{}")):
             with self.assertRaises(waivers.Invalid):

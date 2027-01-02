@@ -144,6 +144,27 @@ jobs:
       guardrails_ref: ${{ github.sha }}
       exclude: examples/scanners
 
+  # Real scans: a vulnerable app must be blocked by rule ID and a clean one must pass.
+  dast_tests:
+    name: DAST tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: pip install --quiet pyyaml==6.0.3
+      - run: python3 scripts/tests/dast.test.py
+      - run: python3 scripts/tests/dast.test.py --e2e
+
+  # The same workflow callers get, against the clean app.
+  dast:
+    name: DAST
+    uses: ./.github/workflows/dast.yml
+    with:
+      guardrails_ref: ${{ github.sha }}
+      start_command: exec python3 examples/dast/app.py
+      target_url: http://localhost:18090
+      health_url: http://localhost:18090/health
+      openapi_path: examples/dast/openapi.json
+
   # This repo is the pilot: its own skips need entries in waivers.yaml.
   waivers:
     name: Waivers
@@ -217,7 +238,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners, ai_explain, waiver_tests, waivers, sast_tests, sast]
+    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners, ai_explain, waiver_tests, waivers, sast_tests, sast, dast_tests, dast]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
