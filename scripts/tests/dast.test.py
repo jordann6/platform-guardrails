@@ -84,7 +84,7 @@ class Fake(unittest.TestCase):
         for name, more in {
             "ZAP failed": {"zap_exit": 3}, "docker failed": {"zap_exit": 125}, "broken report": {"data": "x"}, "empty report": {"data": {}},
             "no successful response": {"data": report(answered="0")}, "start command failed": {"START_COMMAND": "exit 7"},
-            "never healthy": {"START_COMMAND": "sleep 30", "START_TIMEOUT": "2"}, "no spec": {"OPENAPI_PATH": "missing.json"},
+            "never healthy": {"START_COMMAND": "sleep 30", "START_TIMEOUT": "2"}, "no spec": {"OPENAPI_PATH": "missing.json", "START_TIMEOUT": "2"},
             "app died": {"during": "kill $(cat pid); sleep 1"},
         }.items():
             with self.subTest(name):
@@ -133,6 +133,12 @@ class Fake(unittest.TestCase):
             Path("stopped").unlink(missing_ok=True)
             self.run_gate(STOP_COMMAND="touch stopped", **more)
             self.assertTrue(Path("stopped").exists())
+
+    def test_waits_for_a_spec_written_after_the_app_is_up(self):
+        number = port()
+        start = f"PORT={number} {APP[5:]} & sleep 3; cp {SPEC} made.json; wait"
+        code, output = self.run_gate(START_COMMAND=start, OPENAPI_PATH="made.json", TARGET_URL=f"http://localhost:{number}", HEALTH_URL=f"http://localhost:{number}/health")
+        self.assertEqual(code, 0, output)
 
     def test_text_is_inert(self):
         _, output = self.run_gate(report(alert(3, name="x\n::set-env::y")))

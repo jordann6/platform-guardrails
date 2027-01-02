@@ -86,16 +86,21 @@ def healthy(url):
 
 
 @contextlib.contextmanager
-def app(start, stop, health, timeout):
-    """Run the app for the length of the scan, and always stop it."""
+def app(start, stop, health, timeout, spec):
+    """Run the app for the length of the scan, and always stop it.
+
+    start may generate the spec after the app is up, so writing it is the last step to wait for.
+    """
     if healthy(health):
         raise Failed(f"something already answers at {health}, so the scan might not reach this app")
     process = subprocess.Popen(["bash", "-e", "-c", start], start_new_session=True)
     try:
         deadline = time.monotonic() + timeout
-        while not healthy(health):
+        while not healthy(health) or (spec and not Path(spec).is_file()):
             if process.poll() not in (None, 0):
                 raise Failed(f"start_command failed with exit code {process.returncode}")
+            if process.returncode == 0 and healthy(health):
+                raise Failed(f"the app is up but {spec} does not exist")
             if time.monotonic() > deadline:
                 raise Failed(f"the app was not healthy at {health} within {timeout} seconds")
             time.sleep(1)
@@ -179,8 +184,7 @@ def main(env):
         target = local_url("target_url", env.get("TARGET_URL", "")).rstrip("/")
         health = local_url("health_url", env.get("HEALTH_URL") or target)
         rules = ignored_rules(Path(RULES))
-        with app(env["START_COMMAND"], env.get("STOP_COMMAND"), health, int(env.get("START_TIMEOUT") or 180)):
-            # Read after the start, which may generate the spec.
+        with app(env["START_COMMAND"], env.get("STOP_COMMAND"), health, int(env.get("START_TIMEOUT") or 300), env.get("OPENAPI_PATH")):
             spec = prepared_spec(env["OPENAPI_PATH"], target) if env.get("OPENAPI_PATH") else None
             report = scan(target, spec, rules, Path(env.get("OUT") or OUT))
             if not healthy(health):

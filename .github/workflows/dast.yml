@@ -26,10 +26,15 @@ on:
         description: Must answer 200 before the scan starts and after it ends. Empty means target_url.
         type: string
         default: ""
+      start_timeout:
+        description: Seconds to wait for the app, its build included.
+        type: number
+        default: 300
       openapi_path:
         description: >-
           OpenAPI 3 file, JSON or YAML. With it every operation is attacked. Without it ZAP
-          only follows links and reads responses. start_command may generate it.
+          only follows links and reads responses. start_command may
+          generate it, as its last step.
         type: string
         default: ""
       enforce:
@@ -65,6 +70,7 @@ jobs:
           STOP_COMMAND: ${{ inputs.stop_command }}
           TARGET_URL: ${{ inputs.target_url }}
           HEALTH_URL: ${{ inputs.health_url }}
+          START_TIMEOUT: ${{ inputs.start_timeout }}
           OPENAPI_PATH: ${{ inputs.openapi_path }}
           ENFORCE: ${{ inputs.enforce }}
           BLOCK_RISK: ${{ inputs.block_risk }}
