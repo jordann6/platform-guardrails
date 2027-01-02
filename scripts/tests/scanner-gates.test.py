@@ -102,6 +102,9 @@ def semgrep_rules():
 def sast_workdir(kind, nested):
     """The fixture with the two checkouts sast.yml makes next to it."""
     d = workdir(kind, nested)
+    # Waived code. It must not block, and must not reach GitHub, which would open an alert.
+    # Written here, or the fixture would need a waiver of its own.
+    (d / "waived.py").write_text("eval(input())  # nosem" + "grep: eval-detected\n")
     (d / ".guardrails-src").symlink_to(ROOT)
     (d / ".semgrep-rules").symlink_to(TMP / "semgrep-rules")
     return d
@@ -176,7 +179,7 @@ def check_gate(gate):
         cwd = build(kind, nested)
         code, output = run(text, cwd, resolve(workflow, env, inputs), path)
         found = rules(cwd, output)
-        ok = (code != 0) == want_block and (expected <= found if want_rule else not expected & found)
+        ok = "eval-detected" not in found and (code != 0) == want_block and (expected <= found if want_rule else not expected & found)
         results.append((ok, f"{label}: {what}", f"exit {code}, rules {sorted(found)}\n{output[-1500:]}"))
 
     on, off = ({enforce: True}, {enforce: False}) if enforce else ({}, {})

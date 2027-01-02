@@ -68,6 +68,9 @@ jobs:
           # Findings exit 0 here. Anything else is a broken scan and stops the job.
           semgrep scan --metrics=off --disable-version-check --quiet --config .semgrep-rules.yaml \
             --json-output=semgrep.json --sarif-output=semgrep.sarif "${args[@]}" . > /dev/null
+          # GitHub ignores the suppression marks and would open an alert for every waived finding.
+          jq '.runs[].results |= map(select((.suppressions // []) == []))' semgrep.sarif > semgrep.tmp
+          mv semgrep.tmp semgrep.sarif
           python3 .guardrails-src/scripts/sast_gate.py semgrep.json "$SEVERITY" "$ENFORCE"
       - name: Upload SARIF
         if: ${{ !cancelled() }}
