@@ -115,7 +115,7 @@ class ScanError(Exception):
 
 
 def _json(tool, args, good_codes):
-    run = subprocess.run(args, capture_output=True, text=True, timeout=300)
+    run = subprocess.run(args, capture_output=True, text=True, timeout=300)  # nosemgrep: dangerous-subprocess-use-audit
     try:
         if run.returncode not in good_codes:
             raise ValueError(f"exit code {run.returncode}")

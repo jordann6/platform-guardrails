@@ -86,6 +86,19 @@ class Inventory(Case):
         ):
             self.assertEqual({r for r, _ in self.found(text, name)}, rules, name)
 
+    def test_semgrep_comments(self):
+        word = "nosem" + "grep"  # built here, or this file would need waivers of its own
+        for text, rules in (
+            (f"x()  # {word}", {"*"}), (f"x(); // {word}: a.b.c", {"a.b.c"}), (f"x()  # {word.upper()}:a, b-c", {"a", "b-c"}),
+            (f"x()  # {word[:5]}=a", {"a"}), (f"x()  # {word}: a -- why", {"a"}), (f"x()  # why {word}", {"*"}),
+            (f"{{/* {word}: a */}}", {"a"}), (f"x()  #{word}", set()), (f"x = '{word}'", set()),
+        ):
+            for name in ("app.py", "app.tsx", "App.cs", "main.go"):
+                with self.subTest(text, name=name):
+                    self.assertEqual(self.found(text, name), {(f"semgrep:{rule}", "") for rule in rules})
+            self.assertEqual(self.found(text, "notes.md"), set())
+        self.assertEqual(self.found("# ours\n\ntests/\n!tests/keep.py\n", ".semgrepignore"), {("semgrep:tests/", ""), ("semgrep:!tests/keep.py", "")})
+
     def test_unreadable_config_is_an_error(self):
         for name, text in ((".checkov.yaml", "a: [\n"), (".checkov.baseline", "{}")):
             with self.assertRaises(waivers.Invalid):

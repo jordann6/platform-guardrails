@@ -7,4 +7,10 @@ waivers:
     owner: jordan
     reason: Test fixture. It proves that NET-16 accepts the off-by-design tag.
     expires: 2027-12-31
+  - rule: semgrep:dangerous-subprocess-use-audit
+    path: scripts/ai_explain/common.py
+    type: accepted
+    owner: jordan
+    reason: The command is an argument list with no shell, and both callers name a fixed scanner.
+    expires: 2027-12-31
 grandfathered: []

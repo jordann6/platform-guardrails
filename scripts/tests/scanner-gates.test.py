@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove every scanner gate in tf-ci.yml and ci.yml can fail.
+"""Prove every scanner gate in tf-ci.yml, ci.yml and sast.yml can fail.
 
 The run blocks are read out of the workflow files and executed as written, so this
 tests what callers get and not a copy of it. For each gate:
@@ -31,7 +31,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "examples" / "scanners"
-WORKFLOWS = {n: yaml.safe_load((ROOT / ".github/workflows" / n).read_text()) for n in ("tf-ci.yml", "ci.yml", "tf-plan.yml", "tf-apply.yml")}
+WORKFLOWS = {n: yaml.safe_load((ROOT / ".github/workflows" / n).read_text()) for n in ("tf-ci.yml", "ci.yml", "sast.yml", "tf-plan.yml", "tf-apply.yml")}
 TMP = Path(tempfile.mkdtemp(prefix="scanner-gates-"))
 INSTALL = "--install" in sys.argv[1:]
 
@@ -90,6 +90,26 @@ def workdir(kind, nested):
     return d
 
 
+def semgrep_rules():
+    """The rules at the commit sast.yml pins, fetched once."""
+    step = next(s for s in WORKFLOWS["sast.yml"]["jobs"]["semgrep"]["steps"] if s.get("name") == "Fetch rules")
+    d = TMP / "semgrep-rules"
+    for args in (["init", "-q", str(d)], ["-C", str(d), "fetch", "-q", "--depth", "1", f"https://github.com/{step['with']['repository']}", step["with"]["ref"]],
+                 ["-C", str(d), "checkout", "-q", "FETCH_HEAD"]):
+        subprocess.run(["git", *args], check=True, timeout=300)
+
+
+def sast_workdir(kind, nested):
+    """The fixture with the two checkouts sast.yml makes next to it."""
+    d = workdir(kind, nested)
+    # Waived code. It must not block, and must not reach GitHub, which would open an alert.
+    # Written here, or the fixture would need a waiver of its own.
+    (d / "waived.py").write_text("eval(input())  # " + "nosemgrep: eval-detected\n")
+    (d / ".guardrails-src").symlink_to(ROOT)
+    (d / ".semgrep-rules").symlink_to(TMP / "semgrep-rules")
+    return d
+
+
 def git_repo(kind, _nested):
     """A git repo with one commit. The fake key is made here so no scan of this repo sees it."""
     d = Path(tempfile.mkdtemp(dir=TMP))
@@ -110,7 +130,8 @@ def sarif_rules(name):
         f = cwd / name
         if not f.exists() or not f.read_text().strip():  # a crash can leave an empty report
             return set()
-        return {r["ruleId"] for r in json.loads(f.read_text())["runs"][0]["results"]}
+        # Semgrep IDs are dotted paths. The last part is the rule.
+        return {r["ruleId"].split(".")[-1] for r in json.loads(f.read_text())["runs"][0]["results"]}
 
     return read
 
@@ -119,7 +140,10 @@ def in_output(_cwd, output):
     return set(re.findall(r"\b(CKV_AWS_\d+|AWS-\d{4}|aws-access-token)\b", output))
 
 
-# workflow, job, step, tool, rule the bad fixture must trigger, rule reader, enforce
+# One per language sast.yml covers, so a language that silently drops out is noticed.
+SAST_RULES = {"subprocess-shell-true", "detect-child-process", "csharp-sqli", "dangerous-exec-command"}
+
+# workflow, job, step, tool, rule (or set of rules) the bad fixture must trigger, rule reader, enforce
 # input (None when the gate always blocks), fixture builder, scans terraform/
 GATES = [
     ("tf-ci.yml", "secrets", "Scan full history", "gitleaks", "aws-access-token", in_output, None, git_repo, False),
@@ -129,6 +153,7 @@ GATES = [
     ("ci.yml", "iac", "Checkov scan", "checkov", "CKV_AWS_24", sarif_rules("results_sarif.sarif"), "enforce_iac", workdir, False),
     ("ci.yml", "iac", "Trivy IaC scan", "trivy", "AWS-0107", sarif_rules("trivy-iac.sarif"), "enforce_iac", workdir, False),
     ("ci.yml", "python", "Bandit SAST", "bandit", "B602", sarif_rules("bandit.sarif"), "enforce_sast", workdir, False),
+    ("sast.yml", "semgrep", "Semgrep scan", "semgrep", SAST_RULES, sarif_rules("semgrep.sarif"), "enforce", sast_workdir, False),
 ]
 
 INSTALLS = [
@@ -147,21 +172,23 @@ def check_gate(gate):
     label = f"{workflow} {name}"
     script, env = find_step(workflow, job, name)
     results = []
+    expected = rule if isinstance(rule, set) else {rule}
+    rule = ", ".join(sorted(expected))
 
     def case(what, kind, want_block, want_rule, inputs, text=script, path=None):
         cwd = build(kind, nested)
         code, output = run(text, cwd, resolve(workflow, env, inputs), path)
         found = rules(cwd, output)
-        ok = (code != 0) == want_block and (rule in found) == want_rule
+        ok = "eval-detected" not in found and (code != 0) == want_block and (expected <= found if want_rule else not expected & found)
         results.append((ok, f"{label}: {what}", f"exit {code}, rules {sorted(found)}\n{output[-1500:]}"))
 
-    on = {enforce: True} if enforce else {}
+    on, off = ({enforce: True}, {enforce: False}) if enforce else ({}, {})
     case(f"bad code is blocked by {rule}", "bad", True, True, on)
     case("clean code passes", "clean", False, False, on)
     case("a crash fails the job", "bad", True, False, on, path=crashing(tool))
     if enforce:
-        case(f"report-only passes but records {rule}", "bad", False, True, {})
-        case("a crash fails the job in report-only too", "bad", True, False, {}, path=crashing(tool))
+        case(f"report-only passes but records {rule}", "bad", False, True, off)
+        case("a crash fails the job in report-only too", "bad", True, False, off, path=crashing(tool))
     # The regression this suite exists for. It must let bad code through, otherwise the
     # first case would not be what protects the gate.
     case("with `|| true` restored, bad code gets through", "bad", False, True, on, text=f"(\n{script}\n) || true")
@@ -191,6 +218,7 @@ def main():
             # Install the pip scanners once, so parallel cases do not race on it.
             pins = {p for w in WORKFLOWS for p in re.findall(r'pip install --quiet "?([\w\[\]]+==[\d.]+)', (ROOT / ".github/workflows" / w).read_text())}
             subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", *sorted(pins)], check=True)
+        semgrep_rules()
         with ThreadPoolExecutor(max_workers=4) as pool:
             for group in pool.map(check_gate, GATES):
                 results += group

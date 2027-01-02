@@ -1,0 +1,82 @@
+name: SAST (Semgrep)
+
+# Reusable: static analysis of application code in Python, JavaScript, TypeScript, C# and
+# Go. Security rules only. Needs no build and no credentials.
+
+on:
+  workflow_call:
+    inputs:
+      guardrails_ref:
+        description: platform-guardrails commit to run. Pass the SHA the caller pins in `uses:`.
+        type: string
+        required: true
+      enforce:
+        description: Fail on findings. False reports them and passes. A broken scan always fails.
+        type: boolean
+        default: true
+      block_severity:
+        description: Lowest Semgrep severity that blocks, ERROR or WARNING. Lower ones are reported.
+        type: string
+        default: ERROR
+      exclude:
+        description: Space-separated paths or globs to leave out, such as "examples *.gen.ts".
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jordann6/platform-guardrails
+          ref: ${{ inputs.guardrails_ref }}
+          path: .guardrails-src
+          persist-credentials: false
+      # Pinned like the scanner itself: new rules change what the gate enforces. Fetched and
+      # not copied into this repo, because their license limits redistribution.
+      - name: Fetch rules
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: semgrep/semgrep-rules
+          ref: 58d30412abfcfc47500ad2c6ffd5915741b18916 # 2026-12-30
+          path: .semgrep-rules
+          persist-credentials: false
+      - name: Semgrep scan
+        env:
+          ENFORCE: ${{ inputs.enforce }}
+          SEVERITY: ${{ inputs.block_severity }}
+          EXCLUDE: ${{ inputs.exclude }}
+        run: |
+          pip install --quiet "semgrep==1.190.0" "pyyaml==6.0.3"
+          # At the top of the workspace, or Semgrep puts the folder in front of every rule ID.
+          python3 .guardrails-src/scripts/sast_rules.py . .semgrep-rules .semgrep-rules.yaml
+          args=(--exclude .guardrails-src --exclude .semgrep-rules)
+          set -f # the globs are for Semgrep
+          for path in $EXCLUDE; do args+=(--exclude "$path"); done
+          # Findings exit 0 here. Anything else is a broken scan and stops the job.
+          semgrep scan --metrics=off --disable-version-check --quiet --config .semgrep-rules.yaml \
+            --json-output=semgrep.json --sarif-output=semgrep.sarif "${args[@]}" . > /dev/null
+          # GitHub ignores the suppression marks and would open an alert for every waived finding.
+          jq '.runs[].results |= map(select((.suppressions // []) == []))' semgrep.sarif > semgrep.tmp
+          mv semgrep.tmp semgrep.sarif
+          python3 .guardrails-src/scripts/sast_gate.py semgrep.json "$SEVERITY" "$ENFORCE"
+      - name: Upload SARIF
+        if: ${{ !cancelled() }}
+        uses: github/codeql-action/upload-sarif@9f759ee644a3e7c15c1390abf49868036c00067b # v3.38.3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+        # Needs code scanning, which a private repo may not have. The gate does not need it.
+        continue-on-error: true
