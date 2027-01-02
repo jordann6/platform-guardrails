@@ -103,12 +103,26 @@ jobs:
       - run: pip install --quiet pyyaml==6.0.3
       - run: python3 scripts/tests/scanner-gates.test.py --install
 
+  # A scripted model stands in for Claude, so this costs nothing and needs no credentials.
+  ai_explain:
+    name: AI explanations (no model call)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.11.3
+          terraform_wrapper: false
+      - run: pip install --quiet pyyaml==6.0.3
+      - run: scripts/ai_explain/install-scanners.sh
+      - run: python3 scripts/tests/ai-explain.test.py
+
   shell:
     name: Shellcheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: shellcheck scripts/*.sh scripts/tests/*.sh install.sh .github/actions/gate/gate.sh
+      - run: shellcheck scripts/*.sh scripts/ai_explain/*.sh scripts/tests/*.sh install.sh .github/actions/gate/gate.sh
 
   contract:
     name: Script tests (contract publishing, drift summary, cost gate, release render, gate)
@@ -169,7 +183,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners]
+    needs: [policy, plan_policy, destroy_guard, hourly_guard, shell, contract, detailed_exitcode, scanners, ai_explain]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
