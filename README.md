@@ -644,14 +644,19 @@ Four jobs run, and none holds two powers.
   works on patterns, so it is a second line of defense behind the secret scan.
 - **Patches are never committed.** "Rescanned clean" means the finding is gone and no new
   one appeared. Anything else that applies is "unverified". A patch that adds a scanner
-  skip, an exemption tag, `count`, a provisioner or a new module source is dropped.
+  skip, an exemption tag, `count`, a provisioner or a new module source is dropped. So is
+  one with a placeholder or an invalid address range where a real value belongs.
 - **Failure is quiet.** If the model is down or its answer is unusable, the comment shows
   the plain findings table. Fork pull requests are skipped.
 - **Cost.** The job summary shows tokens and an estimate from `input_price` and
-  `output_price`. The defaults are Anthropic's list prices, so set them to the Bedrock
-  price for your region.
-- **Model.** The default is Claude Opus 5.6, which requires 30-day data retention.
-  `bedrock_model_id` changes it, and the role has to allow the same model.
+  `output_price`. The defaults are the Bedrock prices for the default model through its US
+  inference profile. Change them when you change the model.
+- **Model.** The default is Claude Haiku 4.5, chosen for cost on a job that runs on every
+  pull request. `bedrock_model_id` changes it, and the role has to allow the same model.
+  Claude Opus 5.6 works only after the account's Bedrock data retention mode is set to
+  `aws_review`, which lets AWS keep inputs and outputs for up to 30 days.
+- **First use.** An administrator has to call the model once in the account. That starts its
+  AWS Marketplace agreement, which the workflow's role is not allowed to do.
 
 `examples/ai-explain/role` is the Terraform for the role. It allows one action on one
 model, and its trust names one repo's `pull_request` subject with no wildcard.

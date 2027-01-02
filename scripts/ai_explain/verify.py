@@ -5,6 +5,7 @@ that breaks these rules is dropped. One that applies is labelled by what the sca
 "rescanned clean" when its finding is gone and nothing new appeared, else "unverified".
 """
 import difflib
+import ipaddress
 import json
 import os
 import re
@@ -25,6 +26,29 @@ SUPPRESSION = re.compile(
 # Things a fix for a finding never needs, and that reach outside the resource.
 REACHES_OUT = re.compile(r"\b(?:provisioner|local-exec|remote-exec|connection)\b|\b(?:file|templatefile|external|http)\s*\(|^\s*source\s*=", re.MULTILINE)
 DISABLED = re.compile(r"^\s*(?:count|for_each)\s*=", re.MULTILINE)
+
+# A made-up value satisfies a scanner without fixing anything, so it is never offered.
+PLACEHOLDER = re.compile(
+    r"""(?ix)"[^"\n]*(?:\byour[\s_-]|change[\s_-]?me|replace[\s_-]?(?:me|this|with)|placeholder|\btodo\b|\bfixme\b
+        |<[a-z][\w\s-]*>|x{4,}|example\.(?:com|org|net)|123456789012|\b0{12}\b
+        |\b(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d)[^"\n]*\"""",
+)
+RANGES = re.compile(r'\b\w*(?:cidr|source_ranges|ip_range)\w*\s*=\s*(\[[^\]]*\]|"[^"\n]*")')
+
+
+def bad_range(text):
+    """True if an address range written as a literal would not be accepted."""
+    for value in RANGES.findall(text):
+        for literal in re.findall(r'"([^"]*)"', value):
+            if "${" in literal:
+                continue
+            try:
+                ipaddress.ip_network(literal)
+            except ValueError:
+                return True
+            if "/" not in literal:
+                return True
+    return False
 
 
 class Rejected(Exception):
@@ -63,6 +87,8 @@ def patched_text(text, finding, entry):
     new = "\n".join([line for line in block.splitlines() if line not in old_lines] + added.splitlines())
     if common.REDACTED in new or SUPPRESSION.search(new) or REACHES_OUT.search(new) or DISABLED.search(new):
         raise Rejected("the patch contains something that is not allowed")
+    if PLACEHOLDER.search(new) or bad_range(new):
+        raise Rejected("the patch needs a real value from the engineer")
     result = lines[:first - 1] + block.splitlines() + (["", *added.splitlines()] if added else []) + lines[last:]
     return "\n".join(result) + "\n"
 

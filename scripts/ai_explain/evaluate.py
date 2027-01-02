@@ -1,6 +1,6 @@
 """Evaluate the explanations on 15 known findings. Calls the real model, so it costs money.
 
-    BEDROCK_MODEL_ID=us.anthropic.claude-opus-5-6 AWS_REGION=us-east-2 \\
+    BEDROCK_MODEL_ID=us.anthropic.claude-haiku-4-5-20251001-v1:0 AWS_REGION=us-east-2 \\
         python3 scripts/ai_explain/evaluate.py results.json
 
 Run it from the repo root, with the scanners and terraform on PATH. It exits 1 if the made-up

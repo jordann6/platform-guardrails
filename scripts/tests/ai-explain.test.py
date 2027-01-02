@@ -89,6 +89,12 @@ class Explain(unittest.TestCase):
         self.assertNotIn("tools", model.request)
         self.assertNotIn("aws_sqs_queue", model.request["system"])
 
+    def test_effort_is_left_out_for_haiku_4_5(self):
+        for name, sent in (("us.anthropic.claude-haiku-4-5-20251001-v1:0", False), ("us.anthropic.claude-haiku-5-5", True)):
+            model = FakeModel(json.dumps({"explanations": [entry()]}))
+            explain.explain(self.collected, model, name)
+            self.assertEqual("effort" in model.request["output_config"], sent)
+
     def test_bad_answers_are_unavailable(self):
         good = json.dumps({"explanations": [entry()]})
         for answer, stop in (
@@ -136,6 +142,14 @@ class Patches(unittest.TestCase):
         for block in ('data "external" "x" {\n}', 'module "x" {\n  source = "git::https://example.com/x"\n}', 'resource "null_resource" "x" {\n}',
                       'provider "aws" {\n}', "stray text", 'resource "aws_sqs_queue" "x" {\n}\nstray'):
             self.rejected([self.fix], block)
+
+    def test_made_up_values(self):
+        for line in ('cidr_blocks = ["YOUR_IP_RANGE"]', 'cidr_blocks = [\n    "10.0.0.0/8",\n    "office"\n  ]', 'cidr_ipv4 = "10.0.0.5/24"', 'cidr_ipv4 = "10.0.0.5"',
+                     'cidr_ipv4 = "203.0.113.0/24"', 'owner = "your-team"', 'owner = "<team name>"', 'owner = "CHANGE_ME"', 'arn = "arn:aws:kms:us-east-1:123456789012:key/a"'):
+            with self.assertRaisesRegex(verify.Rejected, "real value", msg=line):
+                verify.patched_text(QUEUE, FINDING, entry([(self.fix[0], line)]))
+        for line in ('cidr_blocks = ["10.0.0.0/8", "fd00::/8"]', "cidr_blocks = var.admin_ranges", 'cidr_blocks = ["${var.ip}/32"]', 'kms_master_key_id = "alias/aws/sqs"'):
+            self.assertIn(line, verify.patched_text(QUEUE, FINDING, entry([(self.fix[0], line)])))
 
     def test_module_blocks(self):
         text = 'module "m" {\n  source = "./m"\n  open   = true\n}\n'

@@ -25,7 +25,7 @@ variable "github_subject" {
 variable "model" {
   description = "Model ID without the region prefix. Must match bedrock_model_id in the workflow call."
   type        = string
-  default     = "anthropic.claude-opus-5-6"
+  default     = "anthropic.claude-haiku-4-5-20251001-v1:0"
 }
 
 data "aws_caller_identity" "current" {}

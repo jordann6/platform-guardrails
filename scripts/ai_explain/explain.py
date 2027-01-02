@@ -28,7 +28,8 @@ For each finding return one entry with its id:
 cannot see, such as which network should have access, say what the engineer has to decide.
 - edits: exact replacements inside the given code. old_text must be copied character for \
 character from the code and occur there once. Use an empty list when there is no code, when the \
-fix needs a decision only the engineer can make, or when you are not sure.
+fix needs a decision only the engineer can make, or when you are not sure. Never write a \
+placeholder such as YOUR_IP_RANGE or an invented address range, name or tag value.
 - new_resources: complete resource blocks to add after this one, formatted as terraform fmt \
 would, or an empty string.
 
@@ -79,11 +80,14 @@ def checked(text, ids):
 
 def explain(collected, client, model):
     findings = prepare(collected)
+    config = {"format": {"type": "json_schema", "schema": SCHEMA}}
+    if "haiku-4-5" not in model:  # Haiku 4.5 refuses the effort setting.
+        config["effort"] = "medium"
     with client.messages.stream(
         model=model,
         max_tokens=MAX_TOKENS,
         system=SYSTEM,
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
+        output_config=config,
         messages=[{"role": "user", "content": json.dumps({"findings": findings})}],
     ) as stream:
         response = stream.get_final_message()

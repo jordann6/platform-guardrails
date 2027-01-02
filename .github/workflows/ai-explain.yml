@@ -33,15 +33,15 @@ on:
       bedrock_model_id:
         description: Claude model or inference profile on Amazon Bedrock. The role must allow it.
         type: string
-        default: us.anthropic.claude-opus-5-6
+        default: us.anthropic.claude-haiku-4-5-20251001-v1:0
       input_price:
         description: US dollars per million input tokens, for the cost line in the job summary.
         type: string
-        default: "4"
+        default: "1.10"
       output_price:
         description: US dollars per million output tokens, for the cost line in the job summary.
         type: string
-        default: "20"
+        default: "5.50"
       max_findings:
         description: Most findings to explain in one run. Capped at 25.
         type: number
