@@ -17,6 +17,6 @@ waivers:
     path: scripts/dast.py
     type: accepted
     owner: jordan
-    reason: It runs start_command, which the calling repo writes in its own workflow file.
+    reason: It runs stop_command, which the calling repo writes in its own workflow file.
     expires: 2027-12-31
 grandfathered: []
